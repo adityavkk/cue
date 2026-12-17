@@ -1,6 +1,6 @@
-# DeckStage Native macOS Presenter
+# Cue Native macOS Presenter
 
-Tiny native macOS stage runtime (zero third-party dependencies, pure Swift + AppKit + WebKit + Carbon + IOKit + QuartzCore) for presenting HTML slide decks without browser toolbars or the macOS menu bar, featuring a double-clickable GUI Launcher, hover-revealed floating Stage Bar, display-sleep prevention, HDMI hot-plug recovery, and a zero-permission native live-demo overlay.
+Tiny native macOS stage runtime (zero third-party dependencies, pure Swift + AppKit + WebKit + Carbon + IOKit + QuartzCore + Network) for presenting HTML slide decks without browser toolbars or the macOS menu bar, featuring a double-clickable GUI Launcher, hover-revealed floating Stage Bar, display-sleep prevention, HDMI hot-plug recovery, zero-permission native live-demo overlay, and a local loopback control server for `cue-mcp`.
 
 ## Build
 
@@ -8,21 +8,21 @@ Tiny native macOS stage runtime (zero third-party dependencies, pure Swift + App
 ./build.sh
 ```
 
-Compiles `DeckStage.app` (`arm64` macOS) and creates a `./deckstage` CLI launcher.
+Compiles `Cue.app` (`arm64` macOS) and creates a `./cue` CLI launcher.
 
-Optionally symlink onto your PATH:
+Optionally symlink onto your PATH (use `cue-stage` if you also run `cuelang`):
 
 ```bash
-ln -sf "$(pwd)/deckstage" /usr/local/bin/deckstage
+ln -sf "$(pwd)/cue" /usr/local/bin/cue
 ```
 
 ## Usage
 
 ### GUI Launcher (no CLI required)
 
-Double-click `DeckStage.app` (or copy it to `~/Applications/` and launch from Spotlight):
+Double-click `Cue.app` (or copy it to `~/Applications/` and launch from Spotlight):
 
-- Paste any deck URL, pick a local HTML file with **Choose File…** (or drag any `.html` file onto `DeckStage.app`), or click a recent deck.
+- Paste any deck URL, pick a local HTML file with **Choose File…** (or drag any `.html` file onto `Cue.app`), or click a recent deck.
 - Pick a display and toggle **Open Presenter Console** or **Start windowed**.
 - Press `Return` or click **Present**.
 
@@ -30,17 +30,20 @@ Double-click `DeckStage.app` (or copy it to `~/Applications/` and launch from Sp
 
 ```bash
 # Single screen, zero OS bar, zero browser chrome:
-./deckstage https://adityavkk.github.io/deckstage/kit/starter/
+./cue https://adityavkk.github.io/cue/kit/starter/
 
 # Local offline deck:
-./deckstage ../kit/starter/index.html
+./cue ../kit/starter/index.html
 
 # Dual screen (Audience Stage on external display + synced Presenter Console on laptop):
-./deckstage ../kit/starter/index.html --presenter
+./cue ../kit/starter/index.html --presenter
+
+# Audit a deck headlessly (overflow, broken images, fonts, console errors):
+./cue check ../kit/starter/index.html
 
 # List connected displays (with stable CGDirectDisplayIDs) or pick one explicitly:
-./deckstage --list-screens
-./deckstage ../kit/starter/index.html --screen 1
+./cue --list-screens
+./cue ../kit/starter/index.html --screen 1
 ```
 
 ## Native Reliability & Live-Demo Overlay
@@ -64,4 +67,4 @@ Double-click `DeckStage.app` (or copy it to `~/Applications/` and launch from Sp
 - `Cmd + R`: reload deck
 - `Cmd + O`: open deck URL in default browser
 - `Cmd + Tab`: switch cleanly to another app (automatically restores OS menu bar and Dock in 1-screen mode)
-- `Cmd + Q`: quit DeckStage
+- `Cmd + Q`: quit Cue

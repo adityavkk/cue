@@ -1,16 +1,17 @@
 ---
-name: deckstage
-description: "Author, animate, review, and present Longhand HTML slide decks using the DeckStage kit, Diagram Reference archetypes, talk-craft playbook, live annotation/research primitives, and native macOS presenter."
+name: cue
+description: "Author, animate, audit, and present Longhand HTML slide decks using Cue: the Longhand kit, Diagram Reference archetypes, talk-craft playbook, live annotation/research primitives, cue-mcp server, and native macOS presenter."
 ---
 
-# DeckStage Authoring Skill
+# Cue Authoring Skill
 
 Use this skill when building or reviewing a conference keynote, research talk, or technical presentation using Aditya's custom HTML presentation system.
 
 ## Stack layout
 
 - `kit/` - Reusable Longhand Monograph Spread deck engine (`tokens.css`, `deck.css`, `diagrams.css`, `deck.js`, self-hosted `fonts/`, and 8-slide `starter/` with live annotations, research-talk primitives, full-bleed `fleacircus.dev` embed, and `data-appendix` backup slide).
-- `stage/` - Native macOS Swift `WKWebView` presenter (`DeckStage.app`) with GUI Launcher, hover-revealed floating Stage Bar, `IOPMAssertion` sleep lock, `CGDirectDisplayID` hot-plug recovery, zero-permission native live-demo overlay (`Ctrl+Option+L/D/I/X/B/Return`), and true 1-screen and 2-screen zero-chrome presenting.
+- `stage/` - Native macOS Swift `WKWebView` presenter (`Cue.app`) with GUI Launcher, hover-revealed floating Stage Bar, `IOPMAssertion` sleep lock, `CGDirectDisplayID` hot-plug recovery, zero-permission native live-demo overlay (`Ctrl+Option+L/D/I/X/B/Return`), loopback control server for `cue-mcp`, and true 1-screen and 2-screen zero-chrome presenting.
+- `mcp/` - Zero-dependency Node.js MCP server (`cue-mcp`) and standalone CLI auditor (`cue check`) for agent-native outline/slide editing, headless overflow/asset checks, per-step PNG captures, and live-driving `Cue.app`.
 - `references/decks/diagrams/` - 29-slide Diagram Reference deck (ten archetypes, process-strip engine, full-bleed live embed archetype, SVG generators, motion contract).
 - `docs/DESIGN.md` - Longhand Monograph Spread design rules.
 - `docs/talk-craft-research.md` - 7-Rule "Super Green" Talk Playbook and 6-persona conference deck reviewer rubric.
@@ -37,7 +38,7 @@ Use this skill when building or reviewing a conference keynote, research talk, o
    - Group Overview tiles with `data-chapter`, enable an optional quiet bottom track with `data-chapter-bar` on `#deck` or `<html>`, and use `.toc-list` for self-highlighting agenda slides.
 5. **Embed live full-bleed web apps inside a deck:**
    - Use `<section class="slide is-embed" data-hide-progress>` with an `.embed-placeholder` (rendered in Overview, Presenter thumbnails, PNG export, and Print) plus `<iframe class="embed-stage" data-src="https://..."></iframe>`.
-   - Same-origin iframes relay keydowns automatically; cross-origin embeds recover keyboard focus cleanly unless marked `data-preserve-keyboard="false"`. Hover top-right (or press `Cmd+[` / `Cmd+]` in `DeckStage.app`) to advance anytime.
+   - Same-origin iframes relay keydowns automatically; cross-origin embeds recover keyboard focus cleanly unless marked `data-preserve-keyboard="false"`. Hover top-right (or press `Cmd+[` / `Cmd+]` in `Cue.app`) to advance anytime.
 6. **Verify before shipping:**
    - Run `impeccable detect --json <deck.html>` (target `[]`).
    - Verify `0` em dashes (`\u2014`), `0` console/page errors, `0` overflows, and `0` SVG text overlaps in headless Playwright across `1280x720` and `1920x1080` in both light and dark themes, plus Overview (`o`), Presenter Console (`?presenter=1`), live annotation/zoom sync, and 2x PNG copy (`Shift+C`).
@@ -45,5 +46,6 @@ Use this skill when building or reviewing a conference keynote, research talk, o
 7. **Review against conference craft (`docs/talk-craft-research.md`):**
    - Critique narrative pacing, empowerment promise, fence against adjacent talks, primitive orthogonality, operational honesty, and Row-12 shareability using the Winston, Cantrill, Hickey, Victor/Willison, Horthy/Grove, and swyx/Holman lenses.
 8. **Present cleanly on macOS:**
-   - Double-click `stage/DeckStage.app` to open the GUI Launcher or run `stage/deckstage <deck.html> [--presenter]`.
+   - Double-click `stage/Cue.app` to open the GUI Launcher or run `stage/cue <deck.html> [--presenter]`.
+   - Audit decks headlessly with `stage/cue check <deck.html>` or connect `mcp/bin/cue-mcp.mjs` to inspect, screenshot, and live-drive `Cue.app`.
    - Use `l`/`d`/`h`/`i`/`b` in-deck, `Ctrl+Option+L/D/I/X/B/Return` over external live demos, and hover top-right (or press `Cmd+K`) for the floating Stage Bar.

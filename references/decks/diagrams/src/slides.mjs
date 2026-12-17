@@ -33,7 +33,7 @@ const section = (eb, title, lede) => ({
   html: `<section class="slide c-section">${eyebrow(eb)}<h2>${title}</h2><p class="lede">${lede}</p></section>`,
 });
 const plain = (cls, inner, css = "") => ({ html: `<section class="slide ${cls}">${inner}</section>`, css });
-const liveEmbed = ({ eb, title, url, hint = "Full-bleed embedded webpage. Hover top-right (or Cmd+[ / Cmd+] in DeckStage) to step slides." }) => ({
+const liveEmbed = ({ eb, title, url, hint = "Full-bleed embedded webpage. Hover top-right (or Cmd+[ / Cmd+] in Cue) to step slides." }) => ({
   html: `<section class="slide c-embed">
 <div class="embed-placeholder">${eyebrow(...eb)}<h2>${title}</h2><p class="embed-url">${url}</p><p class="embed-hint">${hint}</p></div>
 <iframe class="embed-frame" data-src="${url}" title="${title.replace(/<[^>]+>/g, "")}" allow="fullscreen; clipboard-write"></iframe>

@@ -18,7 +18,7 @@
   const params = new URLSearchParams(location.search);
   const still = params.has("still");
   if (still) root.setAttribute("data-still", "");
-  if (params.get("stage") === "native" || window.__DECKSTAGE__) root.classList.add("is-native-stage");
+  if (params.get("stage") === "native" || window.__CUE__ || window.__DECKSTAGE__) root.classList.add("is-native-stage");
 
   const frags = slides.map((s) => Array.from(s.querySelectorAll(".fragment")));
   const embeds = slides.map((s) => s.querySelector("iframe.embed-frame"));
@@ -183,8 +183,8 @@
     ({ prev, next, reload: reloadEmbed, open: openEmbed, grid: toggleGrid })[b.dataset.embedAct]?.();
   }));
 
-  // Native DeckStage bridge (Cmd+[/] + floating Stage Bar)
-  window.__deckstageNav = (cmd) => {
+  // Native Cue bridge (Cmd+[/] + floating Stage Bar)
+  const dispatchNav = (cmd) => {
     window.focus();
     if (document.activeElement && document.activeElement.tagName === "IFRAME") document.activeElement.blur();
     switch (cmd) {
@@ -198,7 +198,9 @@
       default: break;
     }
   };
-  window.__deckstageState = () => ({
+  window.__cueCommand = dispatchNav;
+  window.__deckstageNav = dispatchNav;
+  const getState = () => ({
     index: index + 1,
     total: slides.length,
     title: slides[index]?.querySelector("h1, h2")?.textContent?.trim() || "",
@@ -208,6 +210,8 @@
     isEmbed: Boolean(embeds[index]),
     embedUrl: embeds[index]?.dataset.src || embeds[index]?.getAttribute("src") || "",
   });
+  window.__cueState = getState;
+  window.__deckstageState = getState;
 
   // ── boot ────────────────────────────────────────────────────────────────
   const n = parseInt(location.hash.slice(1), 10);

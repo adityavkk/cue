@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <title>Cue</title>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .cue-ink { fill: #e2ece6; }
+      .cue-point { fill: #f2857b; }
+    }
+  </style>
+  <path class="cue-ink" fill="#111d16" d="M12.5 .5
+    C8 2.7 4 6.7 4 10.6
+    C4 14.6 9.1 14.6 15.75 7.5
+    C13.5 12.2 9.6 15.5 5.9 15.5
+    C2.5 15.5 .5 13.25 .5 10
+    C.5 4.6 6.5 .5 12.5 .5Z
+    M5 10
+    C5.8 5.4 11.4 2.9 15.25 2
+    C14 5.95 7.75 4.1 5 10Z"/>
+  <circle class="cue-point" fill="#b5241e" cx="9.5" cy="9" r="2"/>
+</svg>

@@ -867,7 +867,7 @@ kbd {
   font-weight: var(--w-strong);
 }
 
-/* Quiet corner fullscreen button (hidden in fullscreen, print, Presenter Mode, and native DeckStage) */
+/* Quiet corner fullscreen button (hidden in fullscreen, print, Presenter Mode, and native Cue) */
 .fs-trigger {
   position: fixed;
   right: 1rem;

@@ -1,4 +1,6 @@
 # Built binaries and macOS artifacts
+stage/Cue.app/
+stage/cue
 stage/DeckStage.app/
 stage/deckstage
 .DS_Store

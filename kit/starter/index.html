@@ -3,8 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>DeckStage Starter</title>
-    <meta name="description" content="Longhand Monograph Spread starter deck powered by DeckStage." />
+    <title>Cue Starter</title>
+    <link rel="icon" type="image/svg+xml" href="../../favicon.svg" />
+    <meta name="description" content="Longhand Monograph Spread starter deck powered by Cue." />
     <link rel="stylesheet" href="../tokens.css" />
     <link rel="stylesheet" href="../deck.css" />
     <link rel="stylesheet" href="../diagrams.css" />
@@ -47,7 +48,7 @@
           <h1><span class="h1-line">Separate the Deck,</span> <span class="h1-line">Own the Stage</span></h1>
           <p class="dek">Longhand HTML slides paired with a native macOS stage runtime.</p>
           <hr class="title-rule" />
-          <p class="title-meta"><strong>DeckStage Starter</strong><br />Static HTML kit + Swift WKWebView presenter</p>
+          <p class="title-meta"><strong>Cue Starter</strong><br />Static HTML kit + Swift WKWebView presenter</p>
         </div>
       </section>
 
@@ -57,12 +58,12 @@
         data-chapter="Architecture"
         data-part="Mechanism"
         data-title="Decouple content from presentation chrome"
-        data-notes="Entry shows the static HTML deck with its causal diagram grammar. Click 1 reveals the synced Presenter Console over BroadcastChannel. Click 2 reveals the native macOS DeckStage shell hiding the OS menu bar and Dock."
+        data-notes="Entry shows the static HTML deck with its causal diagram grammar. Click 1 reveals the synced Presenter Console over BroadcastChannel. Click 2 reveals the native macOS Cue shell hiding the OS menu bar and Dock."
       >
         <div class="z-main">
           <h2>Decouple content from presentation chrome</h2>
           <figure class="fig is-stage">
-            <svg viewBox="0 0 1080 340" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Three-step architecture: static HTML deck on the left, synced Presenter Console in the middle, and native DeckStage shell on the right.">
+            <svg viewBox="0 0 1080 340" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Three-step architecture: static HTML deck on the left, synced Presenter Console in the middle, and native Cue shell on the right.">
               <g class="fragment f1"></g>
               <g class="fragment f2"></g>
               <g class="s0">
@@ -93,7 +94,7 @@
                 <text x="726" y="150" class="t-edge mid a-fade" style="--d:0.2s">stage</text>
                 <g class="a-rise" style="--d:0.25s">
                   <rect x="774" y="60" width="286" height="210" class="o-gw" />
-                  <text x="796" y="96" class="t-name t-accent">DeckStage.app</text>
+                  <text x="796" y="96" class="t-name t-accent">Cue.app</text>
                   <text x="796" y="124" class="t-gloss">Native Swift WKWebView</text>
                   <text x="796" y="158" class="t-line">Zero menu bar, 1 or 2 screens</text>
                   <text x="796" y="190" class="t-line">Native live-demo laser overlay</text>
@@ -175,7 +176,7 @@
                 <div class="conv-body"><p>Circle the bottleneck node at <code>1920x1080</code> from the laptop console.</p></div>
               </div>
               <div class="conv-msg conv-msg--assistant">
-                <div class="conv-role"><span>Assistant</span><span class="conv-model">deckstage-runtime</span></div>
+                <div class="conv-role"><span>Assistant</span><span class="conv-model">cue-runtime</span></div>
                 <div class="conv-body"><p>Locked preview canvas to <code>1920x1080</code> via <code>geom</code> sync. Measured drift: <code>1.4 px</code>.</p></div>
               </div>
             </div>
@@ -198,7 +199,7 @@
         data-chapter="Live Stage"
         data-part="Live Embed"
         data-title="Flea Circus Live"
-        data-notes="Full-bleed interactive webpage embedded directly inside the deck. Lazy-loads on arrival, shows a static card in Overview and PDF print, recovers keyboard focus cleanly, and lets you escape with Cmd+[ / Cmd+] in DeckStage."
+        data-notes="Full-bleed interactive webpage embedded directly inside the deck. Lazy-loads on arrival, shows a static card in Overview and PDF print, recovers keyboard focus cleanly, and lets you escape with Cmd+[ / Cmd+] in Cue."
       >
         <div class="embed-placeholder" aria-hidden="true">
           <p class="embed-placeholder-title">Flea Circus Live</p>
@@ -235,12 +236,12 @@
               </ul>
             </div>
             <div class="st s1">
-              <h3 class="col-head a-rise" style="--d:0.08s">On macOS with DeckStage</h3>
+              <h3 class="col-head a-rise" style="--d:0.08s">On macOS with Cue</h3>
               <ul class="ledger-list is-primary a-rise" style="--d:0.18s">
-                <li>Double-click <code>DeckStage.app</code> for the GUI launcher and recent decks.</li>
+                <li>Double-click <code>Cue.app</code> for the GUI launcher and recent decks.</li>
                 <li>Hover top-right (or press <code>Cmd+K</code>) for the floating Stage Bar.</li>
                 <li>Use <code>Ctrl+Option+L/D/I/B</code> for native live-demo overlays over any app.</li>
-                <li>Display sleep prevention and HDMI hot-plug recovery run automatically.</li>
+                <li>Run <code>cue check</code> or connect <code>cue-mcp</code> to audit and live-drive slides.</li>
               </ul>
             </div>
           </div>

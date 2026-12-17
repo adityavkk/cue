@@ -1,4 +1,4 @@
-/* DeckStage Longhand Web Deck Runtime
+/* Cue Longhand Web Deck Runtime
    Zero-dependency engine: causal click steps, visual miniature Overview (o), synced Presenter Console (w / ?presenter=1),
    projector-matched geometry lock, Laser + group-fading ink (l), calligraphic Pen (d), Highlighter (h), Spotlight + DOM snap (i),
    Black Curtain (b / .), Appendix slides, Click-to-zoom figures (synced), Numeric Q&A jump, Two-axis arrows,
@@ -256,8 +256,8 @@
 
   const params = new URLSearchParams(location.search)
   const still = params.has('still')
-  const isPresenter = params.has('presenter') || Boolean(window.__DECKSTAGE_PRESENTER__)
-  const isNativeStage = params.get('stage') === 'native' || Boolean(window.__DECKSTAGE__)
+  const isPresenter = params.has('presenter') || Boolean(window.__CUE_PRESENTER__ || window.__DECKSTAGE_PRESENTER__)
+  const isNativeStage = params.get('stage') === 'native' || Boolean(window.__CUE__ || window.__DECKSTAGE__)
   const deckId = deck.dataset.deckId || location.pathname || 'default'
   const imageZoomEnabled = deck.dataset.imageZoom !== 'false'
 
@@ -387,10 +387,10 @@
 
   // Cross-window sync with monotonic per-sender seq deduplication and single-transport fast path.
   const tabId = Math.random().toString(36).slice(2)
-  const SYNC_KEY = `deckstage:sync:${deckId}`
-  const THEME_KEY = `deckstage:theme:${deckId}`
-  const TIMER_KEY = `deckstage:timer:${deckId}`
-  const bc = typeof BroadcastChannel === 'function' ? new BroadcastChannel(`deckstage:${deckId}`) : null
+  const SYNC_KEY = `cue:sync:${deckId}`
+  const THEME_KEY = `cue:theme:${deckId}`
+  const TIMER_KEY = `cue:timer:${deckId}`
+  const bc = typeof BroadcastChannel === 'function' ? new BroadcastChannel(`cue:${deckId}`) : null
   const hasNativeSync = () => Boolean(window.webkit?.messageHandlers?.deckSync)
   const FAST_TYPES = new Set(['ptr', 'ink', 'ink-remove', 'ink-snapshot', 'spotlight-el'])
   const seenBySender = new Map()
@@ -2089,7 +2089,7 @@
     if (asPresenter) url.searchParams.set('presenter', '1')
     else url.searchParams.delete('presenter')
     url.hash = `#${index + 1}`
-    window.open(url.toString(), asPresenter ? 'deckstage-presenter' : 'deckstage-audience', 'popup=yes,width=1280,height=820')
+    window.open(url.toString(), asPresenter ? 'cue-presenter' : 'cue-audience', 'popup=yes,width=1280,height=820')
   }
 
   const steps = slides.map((s) => {
@@ -3126,7 +3126,7 @@ html, body {
       showToast(`Downloaded ${filename}`)
       return blob
     } catch (err) {
-      console.error('DeckStage: failed to copy slide PNG', err)
+      console.error('Cue: failed to copy slide PNG', err)
       showToast('Could not copy slide PNG')
       return null
     } finally {
@@ -3481,21 +3481,52 @@ html, body {
     })
   }
 
-  // Native DeckStage bridge for floating HUD, menu bar, and Cmd+[ / Cmd+] iframe escape
-  function dispatchStageCommand(cmd) {
+  // Native Cue bridge for floating HUD, menu bar, live-drive MCP, and Cmd+[ / Cmd+] iframe escape
+  function dispatchStageCommand(cmd, opts = {}) {
     window.focus()
     if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
       document.activeElement.blur()
     }
     switch (cmd) {
+      case 'goto': {
+        let targetIdx = -1
+        if (typeof opts.slide === 'number' && Number.isFinite(opts.slide)) {
+          targetIdx = Math.max(0, Math.min(slides.length - 1, Math.trunc(opts.slide) - 1))
+        } else if (typeof opts.slide === 'string' && opts.slide.trim()) {
+          const raw = opts.slide.trim()
+          const byId = slideIds.indexOf(raw)
+          if (byId >= 0) {
+            targetIdx = byId
+          } else {
+            const parsed = parseInt(raw, 10)
+            if (Number.isFinite(parsed)) {
+              targetIdx = Math.max(0, Math.min(slides.length - 1, parsed - 1))
+            }
+          }
+        }
+        if (targetIdx >= 0) {
+          if (Number.isInteger(opts.step)) {
+            index = targetIdx
+            step = Math.max(0, Math.min(steps[index].length, opts.step))
+            render('jump')
+          } else {
+            go(targetIdx, { atEnd: true })
+          }
+        }
+        break
+      }
       case 'next': next(); break
       case 'prev': prev(); break
       case 'nextSlide': nextSlide(); break
       case 'prevSlide': prevSlide(); break
       case 'overview': setOverview(!overview.open); break
       case 'notes': setNotes(notesDrawer.hidden); break
-      case 'theme': toggleTheme(); break
+      case 'theme':
+        if (opts.theme === 'dark' || opts.theme === 'light') setTheme(opts.theme)
+        else toggleTheme()
+        break
       case 'replay': replay(); break
+      case 'reload': location.reload(); break
       case 'reloadEmbed': reloadCurrentEmbed(); break
       case 'openEmbed': openCurrentEmbed(); break
       case 'laser': toggleTool('laser'); break
@@ -3510,13 +3541,15 @@ html, body {
       default: break
     }
   }
-  window.__deckstageCommand = dispatchStageCommand
-  window.__deckstageNav = dispatchStageCommand
-  window.__deckstageRenderSlidePng = (scale = 2) => renderCurrentSlidePng(scale)
-  window.__deckstageState = () => ({
+  const getStageState = () => ({
+    slide: index + 1,
     index: index + 1,
+    step,
+    totalSteps: steps[index]?.length || 0,
+    totalSlides: slides.length,
     total: slides.length,
     mainTotal: mainSlides,
+    slideId: slideIds[index] || '',
     isAppendix: isAppendixSlide(index),
     title: slides[index]?.dataset.title || slides[index]?.dataset.part || '',
     theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
@@ -3529,6 +3562,14 @@ html, body {
     curtain: curtainOn,
     zoomed: Boolean(zoomed),
   })
+  window.__cueCommand = dispatchStageCommand
+  window.__cueState = getStageState
+  window.__cueRenderSlidePng = (scale = 2) => renderCurrentSlidePng(scale)
+  // Backward-compatible aliases for pre-rename DeckStage integrations
+  window.__deckstageCommand = dispatchStageCommand
+  window.__deckstageNav = dispatchStageCommand
+  window.__deckstageRenderSlidePng = (scale = 2) => renderCurrentSlidePng(scale)
+  window.__deckstageState = getStageState
 
   function onFullscreenChange() {
     const label = isFullscreen() ? 'Exit fullscreen' : 'Fullscreen'

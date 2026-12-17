@@ -3,10 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>DeckStage</title>
+    <title>Cue</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <meta
       name="description"
-      content="Longhand HTML slide kit, live annotation and research-talk engine, explanatory diagram reference deck, talk craft playbook, and native macOS Keynote-grade presenter."
+      content="Longhand HTML slide kit, live annotation and research-talk engine, agent MCP server and CLI auditor, explanatory diagram reference deck, talk craft playbook, and native macOS Keynote-grade presenter."
     />
     <link rel="stylesheet" href="./kit/tokens.css" />
     <style>
@@ -41,6 +42,13 @@
         font-weight: 480;
         line-height: 1.04;
         letter-spacing: -0.024em;
+      }
+
+      h1 img {
+        width: 0.92em;
+        height: 0.92em;
+        margin: 0 0.16em 0 -0.04em;
+        vertical-align: -0.09em;
       }
 
       .lede {
@@ -104,6 +112,7 @@
       code {
         font-family: var(--font-mono);
         font-size: 0.88em;
+        overflow-wrap: anywhere;
       }
 
       .foot {
@@ -123,9 +132,9 @@
   </head>
   <body>
     <main>
-      <h1>DeckStage</h1>
+      <h1><img src="./assets/logo.svg" alt="" />Cue</h1>
       <p class="lede">
-        A complete custom HTML presentation system: Longhand Monograph Spread slide kit, live annotation and research-talk engine, explanatory diagram reference deck, conference talk craft guides, and a native macOS stage presenter.
+        A complete custom HTML presentation system: Longhand Monograph Spread slide kit, live annotation and research-talk engine, agent-native MCP server, explanatory diagram reference deck, conference talk craft guides, and a native macOS stage presenter.
       </p>
       <hr class="rule" />
       <ul class="catalog">
@@ -138,19 +147,23 @@
           <p class="desc">Open alongside the starter deck to test projector-matched geometry lock, next-step preview, persisted stopwatch plus wall clock, presenter-only annotation toolstrip (<code>l</code>/<code>d</code>/<code>h</code>/<code>i</code>/<code>b</code>), synced figure click-to-zoom, and 2x PNG capture.</p>
         </li>
         <li>
+          <a class="k" href="https://github.com/adityavkk/cue/tree/main/mcp">Agent MCP &amp; CLI</a>
+          <p class="desc">Zero-dependency Node.js MCP server (<code>cue-mcp</code>) and headless auditor (<code>cue check</code>): outline and slide editing, <code>notes.md</code> sidecars, safe reordering, overflow/asset/font checks, per-step PNG screenshots, and live-driving an open <code>Cue.app</code> window.</p>
+        </li>
+        <li>
           <a class="k" href="./references/decks/diagrams/">Diagram Reference deck</a>
           <p class="desc">The 29-slide reference for explanatory technical figures: palette, object vocabulary, line roles, motion contract, eleven archetypes (including full-bleed live webpage embed), process-strip engine, and SVG generators.</p>
         </li>
         <li>
-          <a class="k" href="https://github.com/adityavkk/deckstage/tree/main/stage">Native macOS stage</a>
-          <p class="desc">Zero-dependency Swift <code>WKWebView</code> presenter (<code>DeckStage.app</code>) with GUI Launcher, floating Stage Bar (<code>Cmd+K</code>), 1- and 2-screen Stage Lock, display-sleep lock, HDMI hot-plug recovery, <code>Cmd+[</code> / <code>Cmd+]</code> iframe escape, and zero-permission native live-demo overlay (<code>Ctrl+Option+L/D/I/X/B/Return</code>).</p>
+          <a class="k" href="https://github.com/adityavkk/cue/tree/main/stage">Native macOS stage</a>
+          <p class="desc">Zero-dependency Swift <code>WKWebView</code> presenter (<code>Cue.app</code>) with GUI Launcher, floating Stage Bar (<code>Cmd+K</code>), 1- and 2-screen Stage Lock, display-sleep lock, HDMI hot-plug recovery, <code>Cmd+[</code> / <code>Cmd+]</code> iframe escape, loopback MCP control server, and zero-permission native live-demo overlay (<code>Ctrl+Option+L/D/I/X/B/Return</code>).</p>
         </li>
         <li>
-          <a class="k" href="https://github.com/adityavkk/deckstage/tree/main/docs">Design, craft &amp; research</a>
+          <a class="k" href="https://github.com/adityavkk/cue/tree/main/docs">Design, craft &amp; research</a>
           <p class="desc"><code>DESIGN.md</code> (Longhand Monograph Spread), <code>talk-craft-research.md</code> (conference talk playbook and 6-persona review rubric), <code>custom-presentation-research.md</code> (stage architecture and Colloquium audit), and <code>SKILL.md</code> for AI-assisted deck authoring.</p>
         </li>
       </ul>
-      <p class="foot">Separate the deck from the stage. Source at <a href="https://github.com/adityavkk/deckstage">github.com/adityavkk/deckstage</a>.</p>
+      <p class="foot">Separate the deck from the stage. Source at <a href="https://github.com/adityavkk/cue">github.com/adityavkk/cue</a>.</p>
     </main>
   </body>
 </html>

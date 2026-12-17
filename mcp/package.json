@@ -1,0 +1,25 @@
+{
+  "name": "cue-mcp",
+  "version": "0.1.0",
+  "description": "Zero-dependency MCP server and standalone auditor CLI for Cue HTML presentation decks.",
+  "type": "module",
+  "bin": {
+    "cue-mcp": "./bin/cue-mcp.mjs",
+    "cue-check": "./bin/cue-check.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/mcp.test.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "cue",
+    "mcp",
+    "presentations",
+    "slides",
+    "html-decks",
+    "cdp"
+  ],
+  "license": "MIT"
+}

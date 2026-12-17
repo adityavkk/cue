@@ -2,7 +2,9 @@ import AppKit
 import Carbon.HIToolbox
 import Foundation
 import IOKit.pwr_mgt
+import Network
 import QuartzCore
+import Security
 import UniformTypeIdentifiers
 import WebKit
 
@@ -27,11 +29,12 @@ extension NSScreen {
 
 func printUsage() {
     let text = """
-    DeckStage - Native macOS Keynote-grade stage presenter for HTML slide decks.
+    Cue - Native macOS Keynote-grade stage presenter for HTML slide decks.
 
     Usage:
-      deckstage [<url-or-html-file>] [options]
-      (Run with no arguments or double-click DeckStage.app to open the GUI Launcher.)
+      cue [<url-or-html-file>] [options]
+      cue check <deck.html> [options]    Run headless deck auditor (via mcp/bin/cue-check.mjs)
+      (Run with no arguments or double-click Cue.app to open the GUI Launcher.)
 
     Options:
       --presenter         Open synced Presenter Console alongside Audience Stage
@@ -54,7 +57,7 @@ func printUsage() {
       Cmd+D                     Move Stage to next display
       Cmd+R                     Reload deck
       Cmd+O                     Open current deck in default browser
-      Cmd+Q                     Quit DeckStage
+      Cmd+Q                     Quit Cue
 
     Global live-demo overlay hotkeys (zero macOS permissions required):
       Ctrl+Option+L             Toggle click-through laser over any live demo
@@ -62,7 +65,7 @@ func printUsage() {
       Ctrl+Option+I             Toggle click-through spotlight over live demo
       Ctrl+Option+X             Clear live-demo overlay ink
       Ctrl+Option+B             Toggle native black curtain over live demo
-      Ctrl+Option+Return        Dismiss overlay and return to DeckStage slides
+      Ctrl+Option+Return        Dismiss overlay and return to Cue slides
     """
     fputs(text + "\n", stderr)
 }
@@ -84,7 +87,23 @@ func resolveTarget(_ raw: String) -> (url: URL, isLocalFile: Bool, readAccessDir
     guard FileManager.default.fileExists(atPath: resolvedFile.path) else {
         return nil
     }
-    return (resolvedFile, true, resolvedFile.deletingLastPathComponent())
+    var accessDir = resolvedFile.deletingLastPathComponent()
+    if let html = try? String(contentsOf: resolvedFile, encoding: .utf8),
+       let regex = try? NSRegularExpression(pattern: #"(?:src|href|data-src)\s*=\s*["']((?:\.\./)+)"#, options: [.caseInsensitive]) {
+        let ns = html as NSString
+        var maxDepth = 0
+        for m in regex.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
+            let prefix = ns.substring(with: m.range(at: 1))
+            let depth = prefix.components(separatedBy: "../").count - 1
+            if depth > maxDepth { maxDepth = depth }
+        }
+        for _ in 0..<min(maxDepth, 6) {
+            let parent = accessDir.deletingLastPathComponent()
+            if parent.path == accessDir.path || parent.path == "/" { break }
+            accessDir = parent
+        }
+    }
+    return (resolvedFile, true, accessDir)
 }
 
 func parseArgs() -> LaunchConfig? {
@@ -204,11 +223,11 @@ final class DisplayAwake {
         let res = IOPMAssertionCreateWithName(
             kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
             IOPMAssertionLevel(kIOPMAssertionLevelOn),
-            "Presenting with DeckStage" as CFString,
+            "Presenting with Cue" as CFString,
             &assertionID
         )
         if res != kIOReturnSuccess {
-            fputs("deckstage: warning: could not acquire display sleep assertion (status \(res))\n", stderr)
+            fputs("cue: warning: could not acquire display sleep assertion (status \(res))\n", stderr)
             assertionID = 0
         }
     }
@@ -279,7 +298,7 @@ final class HotKeyManager {
             return true
         }
         conflicts.append(label)
-        fputs("deckstage: warning: could not register global hotkey \(label) (OSStatus \(status))\n", stderr)
+        fputs("cue: warning: could not register global hotkey \(label) (OSStatus \(status))\n", stderr)
         return false
     }
 
@@ -772,14 +791,196 @@ final class StageHudPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+// MARK: - Local Loopback Stage Control Server (for cue-mcp live-drive)
+
+@MainActor
+final class StageControlServer {
+    private var listener: NWListener?
+    private let queue = DispatchQueue(label: "dev.adityavkk.cue.ipc")
+    private let token: String
+    private var port: UInt16 = 0
+    private var currentURL: String = ""
+    private var presenterOpen: Bool = false
+
+    var onStatus: ((@escaping @Sendable ([String: Any]) -> Void) -> Void)?
+    var onCommand: ((String, [String: Any], @escaping @Sendable ([String: Any]) -> Void) -> Void)?
+
+    init() {
+        var bytes = [UInt8](repeating: 0, count: 16)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        self.token = bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private var stageInfoURL: URL {
+        if let env = ProcessInfo.processInfo.environment["CUE_STAGE_INFO_PATH"], !env.isEmpty {
+            return URL(fileURLWithPath: (env as NSString).expandingTildeInPath)
+        }
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first!
+        return caches.appendingPathComponent("Cue/stage.json")
+    }
+
+    func start() {
+        guard listener == nil else { return }
+        let params = NWParameters.tcp
+        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
+        guard let listener = try? NWListener(using: params) else {
+            fputs("cue: warning: could not create loopback stage control listener\n", stderr)
+            return
+        }
+        self.listener = listener
+        listener.stateUpdateHandler = { [weak self] state in
+            if case .ready = state, let actualPort = listener.port?.rawValue {
+                Task { @MainActor in
+                    self?.port = actualPort
+                    self?.writeStageInfo()
+                }
+            }
+        }
+        listener.newConnectionHandler = { [weak self] conn in
+            self?.handleConnection(conn)
+        }
+        listener.start(queue: queue)
+    }
+
+    func updateMetadata(url: String?, presenterOpen: Bool) {
+        self.currentURL = url ?? ""
+        self.presenterOpen = presenterOpen
+        if port > 0 {
+            writeStageInfo()
+        }
+    }
+
+    func stop() {
+        listener?.cancel()
+        listener = nil
+        try? FileManager.default.removeItem(at: stageInfoURL)
+    }
+
+    private func writeStageInfo() {
+        guard port > 0 else { return }
+        let target = stageInfoURL
+        let dir = target.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let payload: [String: Any] = [
+            "pid": Int(ProcessInfo.processInfo.processIdentifier),
+            "port": Int(port),
+            "token": token,
+            "url": currentURL,
+            "presenter": presenterOpen,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted]) else { return }
+        try? data.write(to: target, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+    }
+
+    nonisolated private func handleConnection(_ conn: NWConnection) {
+        conn.start(queue: DispatchQueue.global(qos: .userInitiated))
+        var buffer = Data()
+        func readMore() {
+            conn.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
+                if let data { buffer.append(data) }
+                if let parsed = StageControlServer.tryParseHTTP(buffer) {
+                    Task { @MainActor in
+                        self?.dispatchHTTP(parsed, over: conn)
+                    }
+                    return
+                }
+                if isComplete || error != nil || buffer.count > 262_144 {
+                    StageControlServer.sendJSON(conn: conn, status: "400 Bad Request", body: ["ok": false, "error": "malformed request"])
+                    return
+                }
+                readMore()
+            }
+        }
+        readMore()
+    }
+
+    private struct HTTPReq {
+        let method: String
+        let path: String
+        let headers: [String: String]
+        let body: Data
+    }
+
+    nonisolated private static func tryParseHTTP(_ data: Data) -> HTTPReq? {
+        let sep = Data([0x0D, 0x0A, 0x0D, 0x0A])
+        guard let range = data.range(of: sep) else { return nil }
+        guard let headStr = String(data: data[..<range.lowerBound], encoding: .utf8) else { return nil }
+        let lines = headStr.components(separatedBy: "\r\n")
+        guard let first = lines.first else { return nil }
+        let parts = first.split(separator: " ")
+        guard parts.count >= 2 else { return nil }
+        let method = String(parts[0]).uppercased()
+        let path = String(parts[1]).split(separator: "?").first.map(String.init) ?? "/"
+        var headers: [String: String] = [:]
+        for line in lines.dropFirst() {
+            if let colon = line.firstIndex(of: ":") {
+                let k = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
+                let v = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                headers[k] = v
+            }
+        }
+        let bodyStart = range.upperBound
+        let expectedLen = Int(headers["content-length"] ?? "0") ?? 0
+        if data.count - bodyStart < expectedLen { return nil }
+        let body = expectedLen > 0 ? data[bodyStart..<(bodyStart + expectedLen)] : Data()
+        return HTTPReq(method: method, path: path, headers: headers, body: Data(body))
+    }
+
+    private func dispatchHTTP(_ req: HTTPReq, over conn: NWConnection) {
+        let expectedAuth = "Bearer \(token)"
+        guard req.headers["authorization"] == expectedAuth else {
+            StageControlServer.sendJSON(conn: conn, status: "401 Unauthorized", body: ["ok": false, "error": "unauthorized"])
+            return
+        }
+        if req.method == "GET" && req.path == "/status" {
+            if let onStatus {
+                onStatus { statusDict in
+                    StageControlServer.sendJSON(conn: conn, status: "200 OK", body: statusDict)
+                }
+            } else {
+                StageControlServer.sendJSON(conn: conn, status: "200 OK", body: ["ok": true, "url": currentURL, "presenterOpen": presenterOpen])
+            }
+            return
+        }
+        if req.method == "POST" && req.path == "/command" {
+            guard let jsonObj = (try? JSONSerialization.jsonObject(with: req.body)) as? [String: Any],
+                  let cmd = jsonObj["cmd"] as? String, !cmd.isEmpty
+            else {
+                StageControlServer.sendJSON(conn: conn, status: "400 Bad Request", body: ["ok": false, "error": "missing cmd"])
+                return
+            }
+            if let onCommand {
+                onCommand(cmd, jsonObj) { resp in
+                    StageControlServer.sendJSON(conn: conn, status: "200 OK", body: resp)
+                }
+            } else {
+                StageControlServer.sendJSON(conn: conn, status: "503 Service Unavailable", body: ["ok": false, "error": "no handler"])
+            }
+            return
+        }
+        StageControlServer.sendJSON(conn: conn, status: "404 Not Found", body: ["ok": false, "error": "not found"])
+    }
+
+    nonisolated private static func sendJSON(conn: NWConnection, status: String, body: [String: Any]) {
+        let jsonData = (try? JSONSerialization.data(withJSONObject: body)) ?? Data("{\"ok\":false}".utf8)
+        let header = "HTTP/1.1 \(status)\r\nContent-Type: application/json\r\nContent-Length: \(jsonData.count)\r\nConnection: close\r\n\r\n"
+        var out = Data(header.utf8)
+        out.append(jsonData)
+        conn.send(content: out, completion: .contentProcessed { _ in
+            conn.cancel()
+        })
+    }
+}
+
 // MARK: - Recent Decks Store
 
 enum RecentDecks {
-    private static let key = "DeckStage.recentDecks.v1"
+    private static let key = "Cue.recentDecks.v1"
     static let defaults: [String] = [
         "https://adityavkk.github.io/fleacircus/deck.html",
-        "https://adityavkk.github.io/deckstage/kit/starter/",
-        "https://adityavkk.github.io/deckstage/references/decks/diagrams/",
+        "https://adityavkk.github.io/cue/kit/starter/",
+        "https://adityavkk.github.io/cue/references/decks/diagrams/",
     ]
 
     static func load() -> [String] {
@@ -798,10 +999,10 @@ enum RecentDecks {
     }
 }
 
-// MARK: - DeckStage Application Delegate
+// MARK: - Cue Application Delegate
 
 @MainActor
-final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private var config: LaunchConfig
     private var audienceWindow: NSWindow?
     private var audienceWebView: WKWebView?
@@ -833,6 +1034,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     private let displayAwake = DisplayAwake()
     private let hotKeys = HotKeyManager()
     private let overlay = OverlayController()
+    private let controlServer = StageControlServer()
 
     init(config: LaunchConfig) {
         self.config = config
@@ -845,6 +1047,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         setupMenus()
         installMouseMonitor()
         registerGlobalOverlayHotKeys()
+        setupControlServer()
 
         NotificationCenter.default.addObserver(
             self,
@@ -882,9 +1085,79 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        controlServer.stop()
         overlay.dismissAll()
         hotKeys.unregisterAll()
         displayAwake.disable()
+    }
+
+    // MARK: - Live-Drive Local Control Server (for cue-mcp)
+
+    private func setupControlServer() {
+        controlServer.onStatus = { [weak self] reply in
+            Task { @MainActor in
+                guard let self else {
+                    reply(["ok": false, "error": "app unavailable"])
+                    return
+                }
+                let urlStr = self.config.targetURL?.absoluteString ?? ""
+                let presOpen = self.presenterWindow != nil
+                guard let wv = self.audienceWebView else {
+                    reply(["ok": true, "url": urlStr, "presenterOpen": presOpen])
+                    return
+                }
+                let js = "JSON.stringify((window.__cueState || window.__deckstageState)?.() || {})"
+                let val = try? await wv.evaluateJavaScript(js)
+                var out: [String: Any] = ["ok": true, "url": urlStr, "presenterOpen": presOpen]
+                if let s = val as? String,
+                   let data = s.data(using: .utf8),
+                   let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+                    for (k, v) in parsed { out[k] = v }
+                }
+                reply(out)
+            }
+        }
+        controlServer.onCommand = { [weak self] cmd, body, reply in
+            Task { @MainActor in
+                guard let self else {
+                    reply(["ok": false, "error": "app unavailable"])
+                    return
+                }
+                if cmd == "reload" {
+                    self.reloadDeck()
+                    reply(["ok": true, "cmd": cmd])
+                    return
+                }
+                guard let wv = self.audienceWebView ?? self.presenterWebView else {
+                    reply(["ok": false, "error": "no deck loaded"])
+                    return
+                }
+                let optsData = (try? JSONSerialization.data(withJSONObject: body)) ?? Data("{}".utf8)
+                let optsJSON = String(data: optsData, encoding: .utf8) ?? "{}"
+                let cmdEscaped = cmd.replacingOccurrences(of: "'", with: "\\'")
+                let js = """
+                (function() {
+                  var fn = window.__cueCommand || window.__deckstageCommand || window.__deckstageNav;
+                  if (typeof fn === 'function') { fn('\(cmdEscaped)', \(optsJSON)); }
+                  var st = (window.__cueState || window.__deckstageState);
+                  return JSON.stringify(typeof st === 'function' ? st() : {});
+                })();
+                """
+                do {
+                    let val = try await wv.evaluateJavaScript(js)
+                    var out: [String: Any] = ["ok": true, "cmd": cmd]
+                    if let s = val as? String,
+                       let data = s.data(using: .utf8),
+                       let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+                        out["state"] = parsed
+                    }
+                    reply(out)
+                } catch {
+                    reply(["ok": false, "error": error.localizedDescription])
+                }
+            }
+        }
+        controlServer.start()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -958,7 +1231,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
             backing: .buffered,
             defer: false
         )
-        win.title = "DeckStage"
+        win.title = "Cue"
         win.isReleasedWhenClosed = false
         win.center()
 
@@ -979,7 +1252,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
             root.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -20),
         ])
 
-        let titleLabel = NSTextField(labelWithString: "DeckStage")
+        let titleLabel = NSTextField(labelWithString: "Cue")
         titleLabel.font = NSFont.systemFont(ofSize: 22, weight: .semibold)
         let subLabel = NSTextField(labelWithString: "Open any HTML slide deck in Keynote-grade fullscreen with zero OS chrome.")
         subLabel.font = NSFont.systemFont(ofSize: 12.5)
@@ -1142,7 +1415,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [.html]
-        panel.message = "Choose an HTML slide deck to present in DeckStage"
+        panel.message = "Choose an HTML slide deck to present in Cue"
         if panel.runModal() == .OK, let url = panel.url {
             launcherURLField?.stringValue = url.path
             launcherErrorLabel?.isHidden = true
@@ -1210,6 +1483,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
 
         ensureHudPanel()
         overlay.updateScreen(resolvedAudienceScreen())
+        controlServer.updateMetadata(url: config.targetURL?.absoluteString, presenterOpen: presenterWindow != nil)
         NSApp.activate(ignoringOtherApps: true)
         applyPresentationState(appIsActive: true)
     }
@@ -1573,7 +1847,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         add("Move Stage to Next Display", key: "d", action: #selector(moveToNextDisplay), enabled: NSScreen.screens.count > 1)
         add("Open Deck in Default Browser", key: "o", action: #selector(openInBrowser), enabled: config.targetURL != nil)
         menu.addItem(NSMenuItem.separator())
-        let quit = NSMenuItem(title: "Quit DeckStage", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quit = NSMenuItem(title: "Quit Cue", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
 
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
@@ -1584,8 +1858,8 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     private func makeWebView(isPresenter: Bool, frame: NSRect) -> WKWebView {
         let ucc = WKUserContentController()
         let bootstrap = isPresenter
-            ? "window.__DECKSTAGE__ = true; window.__DECKSTAGE_PRESENTER__ = true;"
-            : "window.__DECKSTAGE__ = true;"
+            ? "window.__CUE__ = true; window.__CUE_PRESENTER__ = true; window.__DECKSTAGE__ = true; window.__DECKSTAGE_PRESENTER__ = true;"
+            : "window.__CUE__ = true; window.__DECKSTAGE__ = true;"
         ucc.addUserScript(WKUserScript(source: bootstrap, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         ucc.add(self, name: "deckSync")
 
@@ -1643,7 +1917,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
             : [.titled, .closable, .miniaturizable, .resizable]
 
         let win = StageWindow(contentRect: frame, styleMask: style, backing: .buffered, defer: false)
-        win.title = "DeckStage"
+        win.title = "Cue"
         win.backgroundColor = NSColor(calibratedRed: 0.055, green: 0.075, blue: 0.063, alpha: 1.0)
         win.isOpaque = true
         win.hasShadow = !stageModeActive
@@ -1667,7 +1941,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
             win.setFrame(targetScreen.frame, display: true)
         } else {
             win.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            win.title = "DeckStage"
+            win.title = "Cue"
             win.hasShadow = true
             let vf = targetScreen.visibleFrame
             win.setFrame(
@@ -1708,13 +1982,14 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
             backing: .buffered,
             defer: false
         )
-        win.title = "DeckStage Presenter"
+        win.title = "Cue Presenter"
         win.isReleasedWhenClosed = false
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: win, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.presenterWindow = nil
                 self?.presenterWebView = nil
                 self?.audienceWaitingForDisplay = false
+                self?.controlServer.updateMetadata(url: self?.config.targetURL?.absoluteString, presenterOpen: false)
                 self?.applyPresentationState(appIsActive: NSApp.isActive)
             }
         }
@@ -1726,6 +2001,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
 
         loadDeck(into: wv, isPresenter: true)
         win.makeKeyAndOrderFront(nil)
+        controlServer.updateMetadata(url: config.targetURL?.absoluteString, presenterOpen: true)
         applyPresentationState(appIsActive: NSApp.isActive)
     }
 
@@ -1738,7 +2014,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "Open Deck Launcher…", action: #selector(showLauncher), keyEquivalent: "l")
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(withTitle: "Quit DeckStage", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit Cue", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         mainMenu.addItem(appItem)
 
@@ -1797,7 +2073,9 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
           if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
             document.activeElement.blur();
           }
-          if (typeof window.__deckstageCommand === 'function') {
+          if (typeof window.__cueCommand === 'function') {
+            window.__cueCommand('\(cmd)');
+          } else if (typeof window.__deckstageCommand === 'function') {
             window.__deckstageCommand('\(cmd)');
           } else if (typeof window.__deckstageNav === 'function') {
             window.__deckstageNav('\(cmd)');
@@ -2008,7 +2286,7 @@ guard let config = parseArgs() else {
 MainActor.assumeIsolated {
     let app = NSApplication.shared
     app.setActivationPolicy(.regular)
-    let delegate = DeckStageApp(config: config)
+    let delegate = CueApp(config: config)
     app.delegate = delegate
     app.run()
 }
