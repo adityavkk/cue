@@ -1444,8 +1444,13 @@
     ctx.restore()
   }
 
-  function drawInkFrame(now) {
+  function drawInkFrame() {
     inkRaf = null
+    if (inkFallbackTimer) {
+      clearTimeout(inkFallbackTimer)
+      inkFallbackTimer = null
+    }
+    const now = performance.now()
     const W = stageInk.width
     const H = stageInk.height
     if (!W || !H) return
@@ -1485,13 +1490,24 @@
     drawLaserCursor(inkCtx, now, W, H)
     if (laserPtr.tail.length > 0) needsMoreFrames = true
 
-    if (needsMoreFrames && !inkRaf) {
-      inkRaf = requestAnimationFrame(drawInkFrame)
+    if (needsMoreFrames) {
+      requestInkDraw()
     }
   }
 
+  let inkFallbackTimer = null
   function requestInkDraw() {
     if (!inkRaf) inkRaf = requestAnimationFrame(drawInkFrame)
+    if (!inkFallbackTimer) {
+      inkFallbackTimer = setTimeout(() => {
+        inkFallbackTimer = null
+        if (inkRaf) {
+          cancelAnimationFrame(inkRaf)
+          inkRaf = null
+          drawInkFrame()
+        }
+      }, 34)
+    }
   }
 
   function applyInkOp(msg) {
@@ -1618,10 +1634,15 @@
 
   let queuedExtendId = null
   let queuedExtendPts = []
+  let queuedExtendTimer = null
   function flushQueuedExtend() {
     if (pendingExtendFrame) {
       cancelAnimationFrame(pendingExtendFrame)
       pendingExtendFrame = null
+    }
+    if (queuedExtendTimer) {
+      clearTimeout(queuedExtendTimer)
+      queuedExtendTimer = null
     }
     if (queuedExtendId && queuedExtendPts.length) {
       const id = queuedExtendId
@@ -1645,6 +1666,12 @@
         pendingExtendFrame = null
         flushQueuedExtend()
       })
+    }
+    if (!queuedExtendTimer) {
+      queuedExtendTimer = setTimeout(() => {
+        queuedExtendTimer = null
+        flushQueuedExtend()
+      }, 34)
     }
   }
 
@@ -3564,6 +3591,7 @@ html, body {
   })
   window.__cueCommand = dispatchStageCommand
   window.__cueState = getStageState
+  window.__cueSupportsAnnotations = true
   window.__cueRenderSlidePng = (scale = 2) => renderCurrentSlidePng(scale)
   // Backward-compatible aliases for pre-rename DeckStage integrations
   window.__deckstageCommand = dispatchStageCommand

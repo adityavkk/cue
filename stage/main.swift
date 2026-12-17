@@ -370,8 +370,16 @@ final class OverlayCanvasView: NSView {
     var strokes: [OverlayStroke] = []
     private var activeStroke: OverlayStroke?
 
-    // Longhand crimson (--alert tuned for dark & light live demos) and mineral paper halo ring.
-    private let alertColor = NSColor(srgbRed: 0.85, green: 0.21, blue: 0.18, alpha: 1.0)
+    // Longhand ink palette slots (1: crimson, 2: fjord steel, 3: ochre, 4: iron-pine/stone)
+    private let palette: [NSColor] = [
+        NSColor(srgbRed: 0.85, green: 0.21, blue: 0.18, alpha: 1.0),
+        NSColor(srgbRed: 0.20, green: 0.56, blue: 0.74, alpha: 1.0),
+        NSColor(srgbRed: 0.82, green: 0.56, blue: 0.18, alpha: 1.0),
+        NSColor(srgbRed: 0.10, green: 0.16, blue: 0.13, alpha: 1.0),
+    ]
+    var colorSlot: Int = 1
+    private var alertColor: NSColor { palette[0] }
+    private var activeInkColor: NSColor { palette[max(0, min(palette.count - 1, colorSlot - 1))] }
     private let paperRingColor = NSColor(srgbRed: 0.957, green: 0.976, blue: 0.965, alpha: 1.0)
 
     override var isOpaque: Bool { false }
@@ -385,6 +393,12 @@ final class OverlayCanvasView: NSView {
         if tool == .draw && !curtainActive {
             addCursorRect(bounds, cursor: .crosshair)
         }
+    }
+
+    func undoStroke() {
+        guard !strokes.isEmpty else { return }
+        strokes.removeLast()
+        needsDisplay = true
     }
 
     func clearStrokes() {
@@ -409,7 +423,7 @@ final class OverlayCanvasView: NSView {
         activeStroke = OverlayStroke(
             kind: kind,
             points: [(pt, CACurrentMediaTime())],
-            color: alertColor,
+            color: activeInkColor,
             lineWidth: baseWidth
         )
         needsDisplay = true
@@ -461,6 +475,13 @@ final class OverlayCanvasView: NSView {
             return
         }
 
+        // AppKit/WindowServer skips alpha==0 pixels for mouse hit-testing even with ignoresMouseEvents=false.
+        // Paint a visually imperceptible 1/255 scrim in Draw mode so drags capture cleanly everywhere.
+        if tool == .draw {
+            ctx.setFillColor(NSColor(white: 0, alpha: 0.005).cgColor)
+            ctx.fill(bounds)
+        }
+
         if tool == .spotlight {
             drawSpotlight(in: ctx)
         }
@@ -475,6 +496,64 @@ final class OverlayCanvasView: NSView {
         if tool == .laser || !laserTail.isEmpty {
             drawLaser(in: ctx)
         }
+
+        if tool != .off {
+            drawToolBadge(in: ctx)
+        }
+    }
+
+    private func drawToolBadge(in ctx: CGContext) {
+        let label: String
+        let dotColor: NSColor
+        switch tool {
+        case .off: return
+        case .laser:
+            label = "Laser · Esc"
+            dotColor = alertColor
+        case .draw:
+            label = "Draw · 1–4 · ⌘Z · X · Esc"
+            dotColor = activeInkColor
+        case .spotlight:
+            label = "Spotlight · Esc"
+            dotColor = NSColor(srgbRed: 0.90, green: 0.72, blue: 0.25, alpha: 1.0)
+        }
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedSystemFont(ofSize: 11.5, weight: .semibold),
+            .foregroundColor: NSColor(white: 0.96, alpha: 0.94),
+        ]
+        let text = NSAttributedString(string: label, attributes: attrs)
+        let textSize = text.size()
+        let padX: CGFloat = 12
+        let dotSize: CGFloat = 8
+        let gap: CGFloat = 8
+        let pillW = padX * 2 + dotSize + gap + ceil(textSize.width)
+        let pillH: CGFloat = 28
+        let pillRect = CGRect(x: 20, y: 20, width: pillW, height: pillH)
+        let pillPath = CGPath(roundedRect: pillRect, cornerWidth: pillH / 2, cornerHeight: pillH / 2, transform: nil)
+
+        ctx.saveGState()
+        ctx.addPath(pillPath)
+        ctx.setFillColor(NSColor(srgbRed: 0.06, green: 0.09, blue: 0.08, alpha: 0.86).cgColor)
+        ctx.fillPath()
+        ctx.addPath(pillPath)
+        ctx.setStrokeColor(NSColor(white: 1.0, alpha: 0.16).cgColor)
+        ctx.setLineWidth(1.0)
+        ctx.strokePath()
+
+        let dotRect = CGRect(
+            x: pillRect.minX + padX,
+            y: pillRect.midY - dotSize / 2,
+            width: dotSize,
+            height: dotSize
+        )
+        ctx.setFillColor(dotColor.cgColor)
+        ctx.fillEllipse(in: dotRect)
+        ctx.restoreGState()
+
+        text.draw(at: NSPoint(
+            x: dotRect.maxX + gap,
+            y: pillRect.midY - textSize.height / 2 + 0.5
+        ))
     }
 
     private func drawSpotlight(in ctx: CGContext) {
@@ -660,9 +739,15 @@ final class OverlayCanvasView: NSView {
 final class OverlayController: NSObject {
     private var panel: OverlayPanel?
     private var canvas: OverlayCanvasView?
-    private var displayLink: CADisplayLink?
+    private var tickTimer: Timer?
+    private var globalMouseMonitor: Any?
     private(set) var tool: OverlayTool = .off
     private(set) var curtainActive: Bool = false
+    var onStateChange: (() -> Void)?
+
+    var isVisible: Bool {
+        curtainActive || tool != .off || (canvas?.strokes.isEmpty == false)
+    }
 
     private func ensurePanel(on screen: NSScreen) -> (OverlayPanel, OverlayCanvasView) {
         if let panel, let canvas {
@@ -686,14 +771,29 @@ final class OverlayController: NSObject {
         canvas.needsDisplay = true
     }
 
+    func setColorSlot(_ slot: Int) {
+        guard slot >= 1 && slot <= 4 else { return }
+        canvas?.colorSlot = slot
+        canvas?.needsDisplay = true
+    }
+
+    func undoStroke() {
+        canvas?.undoStroke()
+        if !curtainActive && tool == .off && (canvas?.strokes.isEmpty ?? true) {
+            teardownOrderOut()
+        }
+    }
+
     func toggle(tool target: OverlayTool, on screen: NSScreen) {
         tool = (tool == target) ? .off : target
         syncOverlayState(on: screen)
+        onStateChange?()
     }
 
     func toggleCurtain(on screen: NSScreen) {
         curtainActive.toggle()
         syncOverlayState(on: screen)
+        onStateChange?()
     }
 
     func clearInk() {
@@ -701,6 +801,7 @@ final class OverlayController: NSObject {
         if !curtainActive && tool == .off {
             teardownOrderOut()
         }
+        onStateChange?()
     }
 
     func dismissAll() {
@@ -710,11 +811,21 @@ final class OverlayController: NSObject {
         canvas?.laserTail.removeAll()
         canvas?.cursorInPanel = nil
         teardownOrderOut()
+        onStateChange?()
+    }
+
+    private func stopTicker() {
+        tickTimer?.invalidate()
+        tickTimer = nil
+        if let globalMouseMonitor {
+            NSEvent.removeMonitor(globalMouseMonitor)
+            self.globalMouseMonitor = nil
+        }
     }
 
     private func teardownOrderOut() {
-        displayLink?.invalidate()
-        displayLink = nil
+        stopTicker()
+        panel?.backgroundColor = .clear
         panel?.ignoresMouseEvents = true
         panel?.orderOut(nil)
     }
@@ -732,22 +843,34 @@ final class OverlayController: NSObject {
         if tool != .laser {
             v.laserTail.removeAll()
         }
-        p.ignoresMouseEvents = !(tool == .draw && !curtainActive)
+        let captureMouse = (tool == .draw && !curtainActive)
+        p.backgroundColor = captureMouse ? NSColor(white: 0, alpha: 0.005) : .clear
+        p.ignoresMouseEvents = !captureMouse
         p.invalidateCursorRects(for: v)
         p.orderFrontRegardless()
         v.needsDisplay = true
 
         let needsTicker = !curtainActive && (tool == .laser || tool == .spotlight)
         if needsTicker {
-            if displayLink == nil {
-                let link = v.displayLink(target: self, selector: #selector(onTick))
-                link.add(to: .main, forMode: .common)
-                displayLink = link
+            if tickTimer == nil {
+                let t = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+                    Task { @MainActor in
+                        self?.onTick()
+                    }
+                }
+                RunLoop.main.add(t, forMode: .common)
+                tickTimer = t
+            }
+            if globalMouseMonitor == nil {
+                globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
+                    Task { @MainActor in
+                        self?.onTick()
+                    }
+                }
             }
             onTick()
         } else {
-            displayLink?.invalidate()
-            displayLink = nil
+            stopTicker()
         }
     }
 
@@ -978,8 +1101,8 @@ final class StageControlServer {
 enum RecentDecks {
     private static let key = "Cue.recentDecks.v1"
     static let defaults: [String] = [
-        "https://adityavkk.github.io/fleacircus/deck.html",
         "https://adityavkk.github.io/cue/kit/starter/",
+        "https://adityavkk.github.io/fleacircus/deck.html",
         "https://adityavkk.github.io/cue/references/decks/diagrams/",
     ]
 
@@ -1019,10 +1142,14 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
 
     private var hudPanel: StageHudPanel?
     private var hudMoreButton: NSButton?
+    private var hudLaserButton: NSButton?
+    private var hudDrawButton: NSButton?
     private var hudVisible = false
     private var hudPinned = false
     private var hudHideTimer: Timer?
     private var mouseMonitor: Any?
+    private var keyMonitor: Any?
+    private var audienceSupportsAnnotations = false
 
     private var stageModeActive: Bool
     private var scene: StageScene = .deck
@@ -1046,8 +1173,12 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
         displayAwake.enable()
         setupMenus()
         installMouseMonitor()
+        installKeyMonitor()
         registerGlobalOverlayHotKeys()
         setupControlServer()
+        overlay.onStateChange = { [weak self] in
+            self?.syncHudAnnotationButtons()
+        }
 
         NotificationCenter.default.addObserver(
             self,
@@ -1127,6 +1258,32 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
                     self.reloadDeck()
                     reply(["ok": true, "cmd": cmd])
                     return
+                }
+                if self.useNativeOverlayForAnnotations() {
+                    switch cmd {
+                    case "laser":
+                        self.toggleStageLaser()
+                        reply(["ok": true, "cmd": cmd, "nativeOverlay": true, "tool": "\(self.overlay.tool)"])
+                        return
+                    case "pen", "draw", "highlighter":
+                        self.toggleStageDraw()
+                        reply(["ok": true, "cmd": cmd, "nativeOverlay": true, "tool": "\(self.overlay.tool)"])
+                        return
+                    case "spotlight":
+                        self.toggleStageSpotlight()
+                        reply(["ok": true, "cmd": cmd, "nativeOverlay": true, "tool": "\(self.overlay.tool)"])
+                        return
+                    case "curtain":
+                        self.toggleStageCurtain()
+                        reply(["ok": true, "cmd": cmd, "nativeOverlay": true, "curtain": self.overlay.curtainActive])
+                        return
+                    case "clearInk":
+                        self.clearStageInk()
+                        reply(["ok": true, "cmd": cmd, "nativeOverlay": true])
+                        return
+                    default:
+                        break
+                    }
                 }
                 guard let wv = self.audienceWebView ?? self.presenterWebView else {
                     reply(["ok": false, "error": "no deck loaded"])
@@ -1466,15 +1623,18 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
         preferredAudienceDisplayID = initialScreen.displayID
 
         if let existingWin = audienceWindow, let existingWV = audienceWebView {
+            audienceSupportsAnnotations = false
             loadDeck(into: existingWV, isPresenter: false)
             applyWindowChromeForStageMode()
             existingWin.makeKeyAndOrderFront(nil)
+            existingWin.makeFirstResponder(existingWV)
             if let pWV = presenterWebView {
                 loadDeck(into: pWV, isPresenter: true)
             } else if config.presenterMode {
                 openOrFocusPresenterWindow()
             }
         } else {
+            audienceSupportsAnnotations = false
             createAudienceWindow()
             if config.presenterMode {
                 openOrFocusPresenterWindow()
@@ -1651,7 +1811,8 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
         panel.hasShadow = true
         panel.hidesOnDeactivate = true
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 2)
+        // Keep the floating Stage Bar above OverlayPanel (.screenSaver) so Draw/Curtain stay toggleable.
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
         panel.alphaValue = 0
         panel.ignoresMouseEvents = true
 
@@ -1707,6 +1868,13 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
         stack.addArrangedSubview(hudButton("←", tip: "Previous slide (Cmd+[)", action: #selector(navPrevSlide)))
         stack.addArrangedSubview(hudButton("→", tip: "Next slide (Cmd+])", action: #selector(navNextSlide)))
         stack.addArrangedSubview(hudSep())
+        let laserBtn = hudButton("Laser", tip: "Toggle Laser pointer (l / Ctrl+Opt+L)", action: #selector(toggleStageLaser))
+        let drawBtn = hudButton("Draw", tip: "Toggle Draw pen (d / Ctrl+Opt+D)", action: #selector(toggleStageDraw))
+        hudLaserButton = laserBtn
+        hudDrawButton = drawBtn
+        stack.addArrangedSubview(laserBtn)
+        stack.addArrangedSubview(drawBtn)
+        stack.addArrangedSubview(hudSep())
         stack.addArrangedSubview(hudButton("Overview", tip: "Slide overview (o)", action: #selector(navOverview)))
         stack.addArrangedSubview(hudButton("Presenter", tip: "Open Presenter Console (Cmd+P)", action: #selector(openOrFocusPresenterWindow)))
         stack.addArrangedSubview(hudButton("Notes", tip: "Toggle speaker notes (s)", action: #selector(navNotes)))
@@ -1719,7 +1887,13 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
 
         panel.setContentSize(stack.fittingSize)
         hudPanel = panel
+        syncHudAnnotationButtons()
         repositionHudPanel()
+    }
+
+    private func syncHudAnnotationButtons() {
+        hudLaserButton?.contentTintColor = (overlay.tool == .laser) ? .systemRed : .white
+        hudDrawButton?.contentTintColor = (overlay.tool == .draw) ? .systemRed : .white
     }
 
     private func repositionHudPanel() {
@@ -1784,6 +1958,80 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
             }
             return event
         }
+    }
+
+    private func installKeyMonitor() {
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
+            var consumed = false
+            MainActor.assumeIsolated {
+                consumed = self?.handleLocalKeyDown(event) ?? false
+            }
+            return consumed ? nil : event
+        }
+    }
+
+    private func handleLocalKeyDown(_ event: NSEvent) -> Bool {
+        if launcherWindow?.isKeyWindow == true { return false }
+        if let firstResp = NSApp.keyWindow?.firstResponder, firstResp is NSTextView { return false }
+
+        let mods = event.modifierFlags.intersection([.command, .control, .option])
+        let ch = event.charactersIgnoringModifiers?.lowercased() ?? ""
+
+        // When native OverlayPanel is active, handle Esc, undo, colors, clear, and tool toggles directly.
+        if overlay.isVisible {
+            if event.keyCode == UInt16(kVK_Escape) {
+                overlay.dismissAll()
+                if case .curtain(let inner) = scene { scene = inner }
+                return true
+            }
+            if mods == [.command] && ch == "z" {
+                overlay.undoStroke()
+                return true
+            }
+            if mods.isEmpty {
+                switch ch {
+                case "1": overlay.setColorSlot(1); return true
+                case "2": overlay.setColorSlot(2); return true
+                case "3": overlay.setColorSlot(3); return true
+                case "4": overlay.setColorSlot(4); return true
+                case "x": overlay.clearInk(); return true
+                case "l": overlay.toggle(tool: .laser, on: resolvedAudienceScreen()); return true
+                case "d", "h": overlay.toggle(tool: .draw, on: resolvedAudienceScreen()); return true
+                case "i": overlay.toggle(tool: .spotlight, on: resolvedAudienceScreen()); return true
+                case "b", ".":
+                    overlay.toggleCurtain(on: resolvedAudienceScreen())
+                    if overlay.curtainActive {
+                        if !scene.isCurtain { scene = .curtain(over: scene) }
+                    } else if case .curtain(let inner) = scene {
+                        scene = inner
+                    }
+                    return true
+                default: break
+                }
+            }
+            return false
+        }
+
+        // For decks without built-in Cue annotation runtime (e.g. older decks, diagrams, external URLs),
+        // route l / d / i / b / . / x directly to Cue's native OverlayPanel so tools work on EVERY deck.
+        if !audienceSupportsAnnotations && mods.isEmpty {
+            switch ch {
+            case "l": overlay.toggle(tool: .laser, on: resolvedAudienceScreen()); return true
+            case "d", "h": overlay.toggle(tool: .draw, on: resolvedAudienceScreen()); return true
+            case "i": overlay.toggle(tool: .spotlight, on: resolvedAudienceScreen()); return true
+            case "x": overlay.clearInk(); return true
+            case "b", ".":
+                overlay.toggleCurtain(on: resolvedAudienceScreen())
+                if overlay.curtainActive {
+                    if !scene.isCurtain { scene = .curtain(over: scene) }
+                } else if case .curtain(let inner) = scene {
+                    scene = inner
+                }
+                return true
+            default: break
+            }
+        }
+        return false
     }
 
     private func handleMouseMoved() {
@@ -1930,6 +2178,7 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
 
         loadDeck(into: wv, isPresenter: false)
         win.makeKeyAndOrderFront(nil)
+        win.makeFirstResponder(wv)
     }
 
     private func applyWindowChromeForStageMode() {
@@ -2095,8 +2344,12 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
     @objc private func navOpenEmbed() { sendDeckCommand("openEmbed") }
     @objc private func navCopyPng() { sendDeckCommand("copyPng") }
 
+    private func useNativeOverlayForAnnotations() -> Bool {
+        scene.baseScene == .external || audienceWebView == nil || !audienceSupportsAnnotations || overlay.isVisible
+    }
+
     @objc private func toggleStageLaser() {
-        if scene.baseScene == .external || audienceWebView == nil {
+        if useNativeOverlayForAnnotations() {
             overlay.toggle(tool: .laser, on: resolvedAudienceScreen())
         } else {
             sendDeckCommand("laser", fallbackKey: "l")
@@ -2104,7 +2357,7 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
     }
 
     @objc private func toggleStageDraw() {
-        if scene.baseScene == .external || audienceWebView == nil {
+        if useNativeOverlayForAnnotations() {
             overlay.toggle(tool: .draw, on: resolvedAudienceScreen())
         } else {
             sendDeckCommand("pen", fallbackKey: "d")
@@ -2112,7 +2365,7 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
     }
 
     @objc private func toggleStageSpotlight() {
-        if scene.baseScene == .external || audienceWebView == nil {
+        if useNativeOverlayForAnnotations() {
             overlay.toggle(tool: .spotlight, on: resolvedAudienceScreen())
         } else {
             sendDeckCommand("spotlight", fallbackKey: "i")
@@ -2120,7 +2373,7 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
     }
 
     @objc private func toggleStageCurtain() {
-        if scene.baseScene == .external || audienceWebView == nil {
+        if useNativeOverlayForAnnotations() {
             overlay.toggleCurtain(on: resolvedAudienceScreen())
             if overlay.curtainActive {
                 if !scene.isCurtain { scene = .curtain(over: scene) }
@@ -2133,7 +2386,7 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
     }
 
     @objc private func clearStageInk() {
-        if scene.baseScene == .external || audienceWebView == nil {
+        if useNativeOverlayForAnnotations() {
             overlay.clearInk()
         } else {
             sendDeckCommand("clearInk", fallbackKey: "x")
@@ -2176,13 +2429,16 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
         }
         if let presenterWindow {
             presenterWindow.makeKeyAndOrderFront(nil)
+            if let pWV = presenterWebView { presenterWindow.makeFirstResponder(pWV) }
         } else {
             audienceWindow?.makeKeyAndOrderFront(nil)
+            if let aWV = audienceWebView { audienceWindow?.makeFirstResponder(aWV) }
         }
         applyPresentationState(appIsActive: true)
     }
 
     @objc private func reloadDeck() {
+        audienceSupportsAnnotations = false
         audienceWebView?.reload()
         presenterWebView?.reload()
     }
@@ -2196,6 +2452,13 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
     // MARK: - Native Cross-Window Sync Bridge (works for both https:// and file://)
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if webView === audienceWebView {
+            Task { @MainActor [weak self, weak webView] in
+                guard let self, let webView else { return }
+                let supported = (try? await webView.evaluateJavaScript("Boolean(window.__cueSupportsAnnotations)")) as? Bool ?? false
+                self.audienceSupportsAnnotations = supported
+            }
+        }
         if webView === presenterWebView {
             pushNativeStatusToPresenter()
         }
