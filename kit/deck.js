@@ -103,6 +103,32 @@
       </button>
     </aside>`,
   )
+  const embedPill = ensureEl(
+    'embedPill',
+    `<div class="embed-pill" id="embedPill" role="region" aria-label="Embedded webpage slide controls">
+      <button type="button" class="ep-status" id="epStatus" title="Click (or press Esc) to return keyboard focus to Cue">
+        <span class="ep-dot" aria-hidden="true"></span>
+        <span id="epLabel">Slide 1</span>
+        <span class="ep-meta" id="epMeta"></span>
+      </button>
+      <span class="ep-sep" aria-hidden="true"></span>
+      <button type="button" class="ep-btn" id="epPrev" title="Previous slide (← or ⌘[)" aria-label="Previous slide">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8 10 12.5"/></svg>
+      </button>
+      <button type="button" class="ep-btn" id="epNext" title="Next slide (→ or ⌘])" aria-label="Next slide">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+      </button>
+      <button type="button" class="ep-btn" id="epReset" title="Reset embedded page to original URL" aria-label="Reset embedded page">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 8a4.5 4.5 0 1 1-1.3-3.2"/><path d="M12.5 3.2v2.3h-2.3"/></svg>
+      </button>
+      <button type="button" class="ep-btn" id="epDraw" title="Draw or laser over embedded page (d)" aria-label="Draw over embedded page" aria-pressed="false">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.3 2.5a1.5 1.5 0 0 1 2.1 2.1l-7.2 7.2-3 .8.8-3 7.3-7.1Z"/></svg>
+      </button>
+      <button type="button" class="ep-btn" id="epOpen" title="Open embedded page in browser" aria-label="Open embedded page in browser">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5H4a1 1 0 0 0-1 1v7.5a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V9.5"/><path d="M9.5 3h3.5v3.5M13 3 7.5 8.5"/></svg>
+      </button>
+    </div>`,
+  )
 
   const notesDrawer = ensureEl(
     'notesDrawer',
@@ -290,6 +316,14 @@
   const ddUndo = document.getElementById('ddUndo')
   const ddClear = document.getElementById('ddClear')
   const ddClose = document.getElementById('ddClose')
+  const epStatus = document.getElementById('epStatus')
+  const epLabel = document.getElementById('epLabel')
+  const epMeta = document.getElementById('epMeta')
+  const epPrev = document.getElementById('epPrev')
+  const epNext = document.getElementById('epNext')
+  const epReset = document.getElementById('epReset')
+  const epDraw = document.getElementById('epDraw')
+  const epOpen = document.getElementById('epOpen')
   const stageMenuPanel = document.getElementById('stageMenuPanel')
   const smDraw = document.getElementById('smDraw')
   const smToggle = document.getElementById('smToggle')
@@ -822,6 +856,58 @@
   let toastTimer = null
   let citeReturnIndex = -1
   let activeCiteTargetEl = null
+  let embedFocused = false
+
+  function embedHostLabel(url) {
+    if (!url) return ''
+    try {
+      const u = new URL(url, location.href)
+      if (u.protocol === 'http:' || u.protocol === 'https:') return u.host.replace(/^www\./, '')
+      return u.pathname.split('/').filter(Boolean).pop() || ''
+    } catch {
+      return ''
+    }
+  }
+
+  function syncEmbedPill() {
+    if (!embedPill) return
+    const curFrame = typeof embeds !== 'undefined' ? embeds[index] : null
+    const hasEmbed = Boolean(curFrame)
+    const open = hasEmbed && !isPresenter && !overview.open && !curtainOn && !still
+    const annotating = tool.kind !== 'off'
+    const pageFocused = hasEmbed && embedFocused && !annotating && !isPresenter
+    document.documentElement.classList.toggle('is-embed-focused', pageFocused)
+    embedPill.classList.toggle('is-open', open)
+    embedPill.classList.toggle('is-page-focused', pageFocused)
+    embedPill.classList.toggle('is-annotating', open && annotating)
+    embedPill.classList.toggle('is-drawing', Boolean(activeStroke || eraserPtr.erasing))
+    if (epDraw) epDraw.setAttribute('aria-pressed', annotating ? 'true' : 'false')
+    if (!open) return
+    const host = embedHostLabel(typeof getEmbedUrl === 'function' ? getEmbedUrl(index) : '')
+    if (annotating) {
+      if (epLabel) epLabel.textContent = 'Cue tools active'
+      if (epMeta) epMeta.textContent = host ? `· over ${host} · Esc to browse` : '· Esc to browse'
+    } else if (pageFocused) {
+      if (epLabel) epLabel.textContent = 'Page active'
+      if (epMeta) epMeta.textContent = '· Esc or click for Cue'
+    } else {
+      const posLabel = mainSlides < slides.length ? `Slide ${index + 1}/${mainSlides}` : `Slide ${index + 1}/${slides.length}`
+      if (epLabel) epLabel.textContent = posLabel
+      if (epMeta) epMeta.textContent = host ? `· ${host}` : '· Live embed'
+    }
+  }
+
+  function focusDeckFromEmbed({ toast = false } = {}) {
+    const wasFocused = embedFocused || (document.activeElement && document.activeElement.tagName === 'IFRAME')
+    embedFocused = false
+    if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
+      document.activeElement.blur()
+    }
+    window.focus()
+    deck.focus({ preventScroll: true })
+    syncEmbedPill()
+    if (toast && wasFocused) showSoloToast('Cue controls active')
+  }
 
   function currentSlideId() {
     return slideIds[index]
@@ -921,6 +1007,7 @@
     if (tool.kind !== 'off' && prCapture) {
       prCapture.classList.remove('is-zoom-hover')
     }
+    syncEmbedPill()
   }
 
   function setColorSlot(slot) {
@@ -2290,9 +2377,19 @@
     clearLaserLocal(true)
     if (!isPresenter && !overview.open) {
       const ae = document.activeElement
-      if (ae && ae.tagName === 'IFRAME' && shouldPreserveIframeKeyboard(ae)) {
-        recoverFocusFromIframe(ae)
+      if (ae && ae.tagName === 'IFRAME') {
+        const sameOriginRelayed = bindIframeKeyboardRelay(ae)
+        if (!sameOriginRelayed) {
+          embedFocused = true
+          syncEmbedPill()
+        }
       }
+    }
+  })
+  window.addEventListener('focus', () => {
+    if (embedFocused && (!document.activeElement || document.activeElement.tagName !== 'IFRAME')) {
+      embedFocused = false
+      syncEmbedPill()
     }
   })
   document.addEventListener('visibilitychange', () => {
@@ -2575,8 +2672,18 @@
       if (iframe.dataset.dsIframeBound) return
       iframe.dataset.dsIframeBound = '1'
       bindIframeKeyboardRelay(iframe)
-      iframe.addEventListener('load', () => bindIframeKeyboardRelay(iframe))
-      iframe.addEventListener('focus', () => recoverFocusFromIframe(iframe))
+      iframe.addEventListener('load', () => {
+        if (bindIframeKeyboardRelay(iframe)) {
+          embedFocused = false
+          syncEmbedPill()
+        }
+      })
+      iframe.addEventListener('focus', () => {
+        if (!bindIframeKeyboardRelay(iframe)) {
+          embedFocused = true
+          syncEmbedPill()
+        }
+      })
     })
   }
   bindIframes()
@@ -2589,10 +2696,14 @@
         curFrame.setAttribute('src', curFrame.dataset.src)
       }
     }
-    if (!curFrame && document.activeElement && document.activeElement.tagName === 'IFRAME') {
-      document.activeElement.blur()
-      window.focus()
+    if (!curFrame) {
+      embedFocused = false
+      if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
+        document.activeElement.blur()
+        window.focus()
+      }
     }
+    syncEmbedPill()
   }
 
   function reloadCurrentEmbed() {
@@ -3734,6 +3845,8 @@ html, body {
       index,
       step,
       cause,
+      isEmbed: hasEmbed,
+      embedUrl: hasEmbed ? getEmbedUrl(index) : '',
       theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
       curtain: curtainOn,
     }
@@ -3851,6 +3964,48 @@ html, body {
     if (ddClose) ddClose.addEventListener('click', () => setTool({ kind: 'off' }))
   }
 
+  if (embedPill) {
+    embedPill.addEventListener('pointerdown', (e) => e.stopPropagation())
+    embedPill.addEventListener('click', (e) => e.stopPropagation())
+    if (epStatus) {
+      epStatus.addEventListener('click', () => {
+        if (tool.kind !== 'off') {
+          setTool({ kind: 'off' })
+        } else {
+          focusDeckFromEmbed({ toast: true })
+        }
+      })
+    }
+    if (epPrev) {
+      epPrev.addEventListener('click', () => {
+        focusDeckFromEmbed()
+        prev()
+      })
+    }
+    if (epNext) {
+      epNext.addEventListener('click', () => {
+        focusDeckFromEmbed()
+        next()
+      })
+    }
+    if (epReset) {
+      epReset.addEventListener('click', () => {
+        reloadCurrentEmbed()
+        focusDeckFromEmbed()
+        showSoloToast('Reset embedded page')
+      })
+    }
+    if (epDraw) {
+      epDraw.addEventListener('click', () => {
+        focusDeckFromEmbed()
+        toggleTool(tool.kind !== 'off' ? tool.kind : 'pen')
+      })
+    }
+    if (epOpen) {
+      epOpen.addEventListener('click', () => openCurrentEmbed())
+    }
+  }
+
   if (smDraw) {
     smDraw.addEventListener('click', (e) => {
       e.stopPropagation()
@@ -3924,11 +4079,36 @@ html, body {
 
   // Native Cue bridge for floating HUD, menu bar, live-drive MCP, and Cmd+[ / Cmd+] iframe escape
   function dispatchStageCommand(cmd, opts = {}) {
+    const wasIframeFocused = embedFocused || Boolean(document.activeElement && document.activeElement.tagName === 'IFRAME')
+    embedFocused = false
     window.focus()
     if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
       document.activeElement.blur()
     }
+    deck.focus({ preventScroll: true })
+    syncEmbedPill()
     switch (cmd) {
+      case 'focusDeck':
+        if (opts.toast && wasIframeFocused) showSoloToast('Cue controls active')
+        break
+      case 'escapeEmbed':
+        if (stageMenuPanel && !stageMenuPanel.hidden) {
+          setStageMenu(false)
+        } else if (!notesDrawer.hidden) {
+          setNotes(false)
+        } else if (overview.open) {
+          setOverview(false)
+        } else if (curtainOn || tool.kind !== 'off' || fadingGroups.length) {
+          if (curtainOn) setCurtain(false)
+          if (tool.kind !== 'off') setTool({ kind: 'off' })
+          if (fadingGroups.length) {
+            clearFadingGroups()
+            postSync({ type: 'ink-remove', ids: [], clearFading: true })
+          }
+        } else if (wasIframeFocused) {
+          showSoloToast('Cue controls active')
+        }
+        break
       case 'goto': {
         let targetIdx = -1
         if (typeof opts.slide === 'number' && Number.isFinite(opts.slide)) {
@@ -4278,6 +4458,9 @@ html, body {
   deck.addEventListener('mousedown', (e) => {
     clickDownX = e.clientX
     clickDownY = e.clientY
+    if (embedFocused && !e.target.closest('iframe')) {
+      focusDeckFromEmbed({ toast: true })
+    }
   })
 
   deck.addEventListener('click', (e) => {

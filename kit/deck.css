@@ -647,23 +647,25 @@ kbd {
   display: none;
 }
 
-/* Full-bleed embedded webpage stages (.slide.is-embed) */
+/* Framed embedded webpage stages (.slide.is-embed): subtle 10px Cue stage mat clarifies deck vs. page boundary */
 .slide.is-embed {
   display: block;
   padding: 0;
-  background: var(--paper);
+  background: var(--paper-2);
 }
 
 .embed-placeholder {
   position: absolute;
-  inset: 0;
+  inset: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--rule);
   display: grid;
   place-content: center;
   justify-items: center;
   gap: 0.65rem;
   padding: 3rem;
   text-align: center;
-  background: var(--paper-2);
+  background: var(--paper);
   color: var(--ink);
 }
 
@@ -690,12 +692,180 @@ kbd {
 
 .embed-stage {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border: 0;
+  inset: 10px;
+  width: calc(100% - 20px);
+  height: calc(100% - 20px);
+  border-radius: 10px;
+  border: 1px solid var(--rule-strong);
+  box-shadow: 0 2px 16px rgba(14, 22, 18, 0.09);
   display: block;
+  background: var(--paper);
+  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+
+:root[data-theme='dark'] .embed-stage {
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.42);
+}
+
+.is-embed-focused .slide.is-embed.is-active .embed-stage {
+  border-color: var(--data-2);
+  box-shadow: 0 0 0 1px rgba(31, 90, 120, 0.28), 0 4px 18px rgba(14, 22, 18, 0.12);
+}
+
+.is-tool-active:not(.is-presenter) .embed-stage {
+  pointer-events: none;
+  border-color: var(--ink);
+}
+
+.is-tool-laser:not(.is-presenter) .embed-stage {
+  border-color: var(--alert);
+}
+
+/* Whisper-quiet floating Embed Status & Escape Pill (shown only on active .slide.is-embed) */
+.embed-pill {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  z-index: 71;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 0 5px 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(16, 26, 21, 0.13);
+  background: rgba(244, 249, 246, 0.86);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  box-shadow: 0 6px 20px rgba(14, 22, 18, 0.12), 0 1px 2px rgba(14, 22, 18, 0.06);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+  transform: translate3d(-50%, 10px, 0);
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity 160ms var(--ease), transform 190ms var(--ease), border-color 160ms var(--ease);
+}
+
+:root[data-theme='dark'] .embed-pill {
+  border-color: rgba(244, 249, 246, 0.16);
+  background: rgba(15, 22, 19, 0.88);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.embed-pill.is-open {
+  opacity: 0.62;
+  transform: translate3d(-50%, 0, 0);
+  pointer-events: auto;
+}
+
+.embed-pill.is-open:hover,
+.embed-pill.is-open:focus-within,
+.embed-pill.is-open.is-page-focused,
+.embed-pill.is-open.is-annotating {
+  opacity: 0.96;
+}
+
+.embed-pill.is-open.is-page-focused {
+  border-color: var(--data-2);
+}
+
+.embed-pill.is-open.is-annotating {
+  border-color: var(--ink);
+}
+
+.embed-pill.is-open.is-drawing {
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.is-presenter .embed-pill {
+  display: none !important;
+}
+
+.ep-status {
+  appearance: none;
+  border: 0;
   background: transparent;
+  padding: 0 6px 0 0;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.ep-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #1b8a5a;
+  flex-shrink: 0;
+  transition: background-color 150ms var(--ease);
+}
+
+.embed-pill.is-page-focused .ep-dot {
+  background: var(--data-2);
+}
+
+.embed-pill.is-annotating .ep-dot {
+  background: var(--alert);
+}
+
+.ep-meta {
+  color: var(--ink-3);
+}
+
+.ep-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 3px;
+  background: var(--rule);
+}
+
+.ep-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease), color 120ms var(--ease);
+}
+
+.ep-btn svg {
+  width: 13px;
+  height: 13px;
+  pointer-events: none;
+}
+
+.ep-btn:hover,
+.ep-btn:focus-visible {
+  background: rgba(16, 26, 21, 0.09);
+  color: var(--ink);
+  outline: none;
+}
+
+:root[data-theme='dark'] .ep-btn:hover,
+:root[data-theme='dark'] .ep-btn:focus-visible {
+  background: rgba(244, 249, 246, 0.13);
+}
+
+.ep-btn[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
 }
 
 /* Whisper-quiet top-right Stage Menu (invisible at rest, reveals on hover or 'm') */
@@ -2027,6 +2197,7 @@ a.cite-link:focus-visible {
   .stage-curtain,
   .stage-toast,
   .draw-dock,
+  .embed-pill,
   .pr-capture,
   .pr-curtain-veil,
   .pr-toolstrip,

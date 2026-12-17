@@ -1635,6 +1635,7 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
     private var mouseMonitor: Any?
     private var keyMonitor: Any?
     private var audienceSupportsAnnotations = false
+    private var audienceOnEmbedSlide = false
 
     private var stageModeActive: Bool
     private var scene: StageScene = .deck
@@ -2530,6 +2531,12 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
             return false
         }
 
+        // On embedded webpage slides, Esc always reclaims focus from cross-origin iframes back to Cue controls.
+        if audienceOnEmbedSlide && audienceSupportsAnnotations && mods.isEmpty && event.keyCode == UInt16(kVK_Escape) {
+            sendDeckCommand("escapeEmbed")
+            return true
+        }
+
         // For decks without built-in Cue annotation runtime (e.g. older decks, diagrams, external URLs),
         // route l / d / i / b / . / x directly to Cue's native OverlayPanel so tools work on EVERY deck.
         if !audienceSupportsAnnotations && mods.isEmpty {
@@ -2960,6 +2967,7 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
 
     @objc private func reloadDeck() {
         audienceSupportsAnnotations = false
+        audienceOnEmbedSlide = false
         audienceWebView?.reload()
         presenterWebView?.reload()
     }
@@ -2978,6 +2986,8 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
                 guard let self, let webView else { return }
                 let supported = (try? await webView.evaluateJavaScript("Boolean(window.__cueSupportsAnnotations)")) as? Bool ?? false
                 self.audienceSupportsAnnotations = supported
+                let onEmbed = (try? await webView.evaluateJavaScript("Boolean((window.__cueState || window.__deckstageState)?.()?.isEmbed)")) as? Bool ?? false
+                self.audienceOnEmbedSlide = onEmbed
             }
         }
         if webView === presenterWebView {
@@ -2989,6 +2999,9 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
         guard message.name == "deckSync" else { return }
 
         if let dict = message.body as? [String: Any], let type = dict["type"] as? String {
+            if type == "state", let isEmbed = dict["isEmbed"] as? Bool {
+                audienceOnEmbedSlide = isEmbed
+            }
             if type == "focusAudience" {
                 scene = .deck
                 if !audienceWaitingForDisplay {
