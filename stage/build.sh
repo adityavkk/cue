@@ -88,7 +88,15 @@ codesign --force --deep --sign - "$APP" 2>/dev/null || true
 cat > "$DIR/cue" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
-DIR="$(cd "$(dirname "$0")" && pwd)"
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+  TARGET="$(readlink "$SOURCE")"
+  case "$TARGET" in
+    /*) SOURCE="$TARGET" ;;
+    *) SOURCE="$(dirname "$SOURCE")/$TARGET" ;;
+  esac
+done
+DIR="$(cd "$(dirname "$SOURCE")" && pwd)"
 if [ "${1:-}" = "check" ]; then
   shift
   exec node "$DIR/../mcp/bin/cue-check.mjs" "$@"
