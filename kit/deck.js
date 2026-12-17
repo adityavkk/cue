@@ -73,6 +73,32 @@
       <span>Fullscreen</span><kbd>f</kbd>
     </button>`,
   )
+  const stageMenuZone = ensureEl(
+    'stageMenuZone',
+    `<nav class="stage-menu-zone" id="stageMenuZone" aria-label="Stage controls">
+      <div class="stage-menu-bar">
+        <button type="button" class="sm-btn" id="smPrev" title="Previous slide (Left arrow)" aria-label="Previous slide">&larr;</button>
+        <button type="button" class="sm-btn" id="smNext" title="Next slide (Right arrow)" aria-label="Next slide">&rarr;</button>
+        <span class="sm-sep" id="smEmbedSep" hidden></span>
+        <button type="button" class="sm-btn" id="smReload" title="Reload embedded page" hidden>Reload</button>
+        <button type="button" class="sm-btn" id="smOpenUrl" title="Open embedded page in new tab" hidden>Open &nearr;</button>
+        <span class="sm-sep"></span>
+        <button type="button" class="sm-btn" id="smToggle" aria-expanded="false" aria-controls="stageMenuPanel" aria-keyshortcuts="m">Menu</button>
+      </div>
+      <div class="stage-menu-panel" id="stageMenuPanel" role="menu" hidden>
+        <p class="sm-head"><strong id="smPos">Slide 1 of ${slides.length}</strong></p>
+        <button type="button" class="sm-item" role="menuitem" id="smOverview"><span>Overview</span><kbd>o</kbd></button>
+        <button type="button" class="sm-item" role="menuitem" id="smPresenter"><span>Presenter Console</span><kbd>w</kbd></button>
+        <button type="button" class="sm-item" role="menuitem" id="smNotes"><span>Speaker Notes</span><kbd>s</kbd></button>
+        <button type="button" class="sm-item" role="menuitem" id="smTheme"><span id="smThemeWord">Dark theme</span><kbd>t</kbd></button>
+        <button type="button" class="sm-item" role="menuitem" id="smReplay"><span>Replay slide</span><kbd>r</kbd></button>
+        <button type="button" class="sm-item" role="menuitem" id="smFull"><span id="smFullWord">Fullscreen</span><kbd>f</kbd></button>
+        <hr class="sm-divider" id="smEmbedDiv" hidden />
+        <button type="button" class="sm-item" role="menuitem" id="smMenuReload" hidden><span>Reload embedded page</span></button>
+        <button type="button" class="sm-item" role="menuitem" id="smMenuOpen" hidden><span>Open page in browser</span></button>
+      </div>
+    </nav>`,
+  )
   const overview = ensureEl(
     'overview',
     `<dialog class="overview" id="overview" aria-label="Slide overview">
@@ -124,6 +150,25 @@
   const prCurMeta = document.getElementById('prCurMeta')
   const prNextMeta = document.getElementById('prNextMeta')
   const prNotes = document.getElementById('prNotes')
+  const stageMenuPanel = document.getElementById('stageMenuPanel')
+  const smToggle = document.getElementById('smToggle')
+  const smPos = document.getElementById('smPos')
+  const smPrev = document.getElementById('smPrev')
+  const smNext = document.getElementById('smNext')
+  const smEmbedSep = document.getElementById('smEmbedSep')
+  const smReload = document.getElementById('smReload')
+  const smOpenUrl = document.getElementById('smOpenUrl')
+  const smOverview = document.getElementById('smOverview')
+  const smPresenter = document.getElementById('smPresenter')
+  const smNotes = document.getElementById('smNotes')
+  const smTheme = document.getElementById('smTheme')
+  const smThemeWord = document.getElementById('smThemeWord')
+  const smReplay = document.getElementById('smReplay')
+  const smFull = document.getElementById('smFull')
+  const smFullWord = document.getElementById('smFullWord')
+  const smEmbedDiv = document.getElementById('smEmbedDiv')
+  const smMenuReload = document.getElementById('smMenuReload')
+  const smMenuOpen = document.getElementById('smMenuOpen')
 
   // Fit overview column count cleanly to slide count
   const defaultCols = slides.length <= 6 ? 3 : slides.length <= 16 ? 4 : slides.length <= 20 ? 5 : slides.length <= 24 ? 6 : 7
@@ -232,7 +277,49 @@
 
   const videos = slides.map((s) => s.querySelector('video.vid-stage'))
   const soundBtns = slides.map((s) => s.querySelector('.vid-sound'))
+  const embeds = slides.map((s) => s.querySelector('iframe.embed-stage'))
   let videoAt = -1
+
+  function getEmbedUrl(i) {
+    const f = embeds[i]
+    if (!f) return ''
+    return f.dataset.src || f.getAttribute('src') || ''
+  }
+
+  function syncEmbeds() {
+    if (isPresenter) return
+    const curFrame = embeds[index]
+    if (curFrame && !overview.open && !still) {
+      if (!curFrame.getAttribute('src') && curFrame.dataset.src) {
+        curFrame.setAttribute('src', curFrame.dataset.src)
+      }
+    }
+    if (!curFrame && document.activeElement && document.activeElement.tagName === 'IFRAME') {
+      document.activeElement.blur()
+      window.focus()
+    }
+  }
+
+  function reloadCurrentEmbed() {
+    const f = embeds[index]
+    if (!f) return
+    const url = getEmbedUrl(index)
+    if (!url) return
+    f.setAttribute('src', 'about:blank')
+    requestAnimationFrame(() => f.setAttribute('src', url))
+  }
+
+  function openCurrentEmbed() {
+    const url = getEmbedUrl(index)
+    if (url) window.open(url, '_blank', 'noopener')
+  }
+
+  function setStageMenu(open) {
+    if (!stageMenuPanel) return
+    stageMenuPanel.hidden = !open
+    stageMenuZone.classList.toggle('is-open', open)
+    smToggle.setAttribute('aria-expanded', open ? 'true' : 'false')
+  }
 
   function soundWord(i) {
     const v = videos[i]
@@ -340,12 +427,12 @@
       img.className = 'vid-poster-thumb'
       v.replaceWith(img)
     })
-    clone.querySelectorAll('.vid-sound, .vid-print-poster').forEach((el) => el.remove())
+    clone.querySelectorAll('.vid-sound, .vid-print-poster, iframe.embed-stage').forEach((el) => el.remove())
     return clone
   }
 
   function cloneSettledSlide(s, suffix) {
-    const clone = s.querySelector('video') ? inertClone(s) : s.cloneNode(true)
+    const clone = s.querySelector('video, iframe') ? inertClone(s) : s.cloneNode(true)
     clone.classList.remove('is-active')
     clone.classList.add('is-settled')
     clone.removeAttribute('aria-hidden')
@@ -436,6 +523,7 @@
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
     ovThemeWord.textContent = dark ? 'Light' : 'Dark'
     if (prThemeWord) prThemeWord.textContent = dark ? 'Light' : 'Dark'
+    if (smThemeWord) smThemeWord.textContent = dark ? 'Light theme' : 'Dark theme'
     try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light') } catch {}
     postSync({ type: 'theme', theme: dark ? 'dark' : 'light' })
   }
@@ -579,9 +667,18 @@
     ovPos.textContent = `Slide ${index + 1} of ${slides.length}.`
     ovTitle.textContent = cur.dataset.title || ''
     notesText.textContent = cur.dataset.notes || ''
+    if (smPos) smPos.textContent = `Slide ${index + 1} of ${slides.length}`
+    const hasEmbed = Boolean(embeds[index])
+    if (smEmbedSep) smEmbedSep.hidden = !hasEmbed
+    if (smReload) smReload.hidden = !hasEmbed
+    if (smOpenUrl) smOpenUrl.hidden = !hasEmbed
+    if (smEmbedDiv) smEmbedDiv.hidden = !hasEmbed
+    if (smMenuReload) smMenuReload.hidden = !hasEmbed
+    if (smMenuOpen) smMenuOpen.hidden = !hasEmbed
     const hash = `#${index + 1}`
     if (location.hash !== hash) history.replaceState(null, '', hash)
     syncVideos()
+    syncEmbeds()
     updatePresenter()
     postSync({
       type: 'state',
@@ -635,9 +732,98 @@
   ovFull.addEventListener('click', toggleFullscreen)
   ovClose.addEventListener('click', () => setOverview(false))
   fsTrigger.addEventListener('click', toggleFullscreen)
+  if (smToggle) {
+    smToggle.addEventListener('click', (e) => {
+      e.stopPropagation()
+      setStageMenu(stageMenuPanel.hidden)
+    })
+    smPrev.addEventListener('click', (e) => {
+      e.stopPropagation()
+      window.focus()
+      prev()
+    })
+    smNext.addEventListener('click', (e) => {
+      e.stopPropagation()
+      window.focus()
+      next()
+    })
+    smReload.addEventListener('click', (e) => {
+      e.stopPropagation()
+      reloadCurrentEmbed()
+    })
+    smOpenUrl.addEventListener('click', (e) => {
+      e.stopPropagation()
+      openCurrentEmbed()
+    })
+    smOverview.addEventListener('click', () => {
+      setStageMenu(false)
+      setOverview(true)
+    })
+    smPresenter.addEventListener('click', () => {
+      setStageMenu(false)
+      openCompanionWindow(true)
+    })
+    smNotes.addEventListener('click', () => {
+      setStageMenu(false)
+      setNotes(notesDrawer.hidden)
+    })
+    smTheme.addEventListener('click', () => {
+      toggleTheme()
+    })
+    smReplay.addEventListener('click', () => {
+      setStageMenu(false)
+      replay()
+    })
+    smFull.addEventListener('click', () => {
+      setStageMenu(false)
+      toggleFullscreen()
+    })
+    smMenuReload.addEventListener('click', () => {
+      setStageMenu(false)
+      reloadCurrentEmbed()
+    })
+    smMenuOpen.addEventListener('click', () => {
+      setStageMenu(false)
+      openCurrentEmbed()
+    })
+    document.addEventListener('click', (e) => {
+      if (!stageMenuPanel.hidden && !stageMenuZone.contains(e.target)) setStageMenu(false)
+    })
+  }
+
+  // Native DeckStage bridge for floating HUD and Cmd+[ / Cmd+] iframe escape
+  window.__deckstageNav = (cmd) => {
+    window.focus()
+    if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
+      document.activeElement.blur()
+    }
+    switch (cmd) {
+      case 'next': next(); break
+      case 'prev': prev(); break
+      case 'overview': setOverview(!overview.open); break
+      case 'notes': setNotes(notesDrawer.hidden); break
+      case 'theme': toggleTheme(); break
+      case 'replay': replay(); break
+      case 'reloadEmbed': reloadCurrentEmbed(); break
+      case 'openEmbed': openCurrentEmbed(); break
+      default: break
+    }
+  }
+  window.__deckstageState = () => ({
+    index: index + 1,
+    total: slides.length,
+    title: slides[index]?.dataset.title || slides[index]?.dataset.part || '',
+    theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+    notesOpen: !notesDrawer.hidden,
+    overviewOpen: overview.open,
+    isEmbed: Boolean(embeds[index]),
+    embedUrl: getEmbedUrl(index),
+  })
 
   function onFullscreenChange() {
-    ovFullWord.textContent = isFullscreen() ? 'Exit fullscreen' : 'Fullscreen'
+    const label = isFullscreen() ? 'Exit fullscreen' : 'Fullscreen'
+    ovFullWord.textContent = label
+    if (smFullWord) smFullWord.textContent = label
     if (overview.open) {
       const focused = document.activeElement
       overview.close()
@@ -690,7 +876,22 @@
       }
       return
     }
+    if (k === 'm' || k === 'M') {
+      if (isNativeStage || isPresenter || overview.open) return
+      if (videos[index]) {
+        e.preventDefault()
+        videoKey(k)
+        return
+      }
+      e.preventDefault()
+      setStageMenu(stageMenuPanel.hidden)
+      return
+    }
     if (k === 'Escape') {
+      if (stageMenuPanel && !stageMenuPanel.hidden) {
+        setStageMenu(false)
+        return
+      }
       if (!notesDrawer.hidden) setNotes(false)
       return
     }
@@ -726,7 +927,7 @@
 
   deck.addEventListener('click', (e) => {
     if (overview.open || isPresenter) return
-    if (e.target.closest('a, button, video, input, select, textarea, summary, [contenteditable]')) return
+    if (e.target.closest('a, button, video, iframe, input, select, textarea, summary, [contenteditable], .stage-menu-zone, .slide.is-embed')) return
     if (String(window.getSelection?.() || '')) return
     if (e.clientX < window.innerWidth * 0.2) prev()
     else next()

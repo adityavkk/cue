@@ -9,9 +9,9 @@ Use this skill when building or reviewing a conference keynote or technical talk
 
 ## Stack layout
 
-- `kit/` — Reusable Longhand Monograph Spread deck engine (`tokens.css`, `deck.css`, `diagrams.css`, `deck.js`, self-hosted `fonts/`, and 5-slide `starter/`).
-- `stage/` — Native macOS Swift `WKWebView` presenter (`DeckStage.app`) for true 1-screen and 2-screen zero-chrome presenting.
-- `references/decks/diagrams/` — 28-slide Diagram Reference deck (ten archetypes, process-strip engine, SVG generators, motion contract).
+- `kit/` — Reusable Longhand Monograph Spread deck engine (`tokens.css`, `deck.css`, `diagrams.css`, `deck.js`, self-hosted `fonts/`, and 6-slide `starter/` including a full-bleed `fleacircus.dev` embed slide).
+- `stage/` — Native macOS Swift `WKWebView` presenter (`DeckStage.app`) with a double-clickable GUI Launcher, hover-revealed floating Stage Bar, and true 1-screen and 2-screen zero-chrome presenting.
+- `references/decks/diagrams/` — 29-slide Diagram Reference deck (ten archetypes, process-strip engine, full-bleed live embed archetype, SVG generators, motion contract).
 - `docs/DESIGN.md` — Longhand Monograph Spread design rules.
 - `docs/talk-craft-research.md` — 7-Rule "Super Green" Talk Playbook and 6-persona conference deck reviewer rubric.
 
@@ -33,5 +33,9 @@ Use this skill when building or reviewing a conference keynote or technical talk
    - Visually inspect rendered screenshots before calling any slide done.
 5. **Review against conference craft (`docs/talk-craft-research.md`):**
    - Critique narrative pacing, empowerment promise, fence against adjacent talks, primitive orthogonality, operational honesty, and Row-12 shareability using the Winston, Cantrill, Hickey, Victor/Willison, Horthy/Grove, and swyx/Holman lenses.
-6. **Present cleanly on macOS:**
-   - Run `stage/deckstage <deck.html>` for 1-screen zero-chrome presenting, or `stage/deckstage <deck.html> --presenter` for dual-display Audience + synced Presenter Console.
+6. **Embed live full-bleed web apps inside a deck:**
+   - Use `<section class="slide is-embed" data-hide-progress>` with an `.embed-placeholder` (rendered in Overview, Presenter thumbnails, and Print) plus `<iframe class="embed-stage" data-src="https://..."></iframe>` (lazy-loaded on arrival).
+   - Hover the top-right corner (or press `Cmd+[` / `Cmd+]` in `DeckStage.app`) to advance past an embedded page even after clicking inside it.
+7. **Present cleanly on macOS:**
+   - Double-click `stage/DeckStage.app` to open the GUI Launcher (paste URL, pick HTML file, pick display, toggle Presenter Console), or run `stage/deckstage <deck.html> [--presenter]`.
+   - Hover the top-right corner (or press `Cmd+K`) anytime on stage to reveal the floating Stage Bar.

@@ -18,9 +18,25 @@
   const params = new URLSearchParams(location.search);
   const still = params.has("still");
   if (still) root.setAttribute("data-still", "");
+  if (params.get("stage") === "native" || window.__DECKSTAGE__) root.classList.add("is-native-stage");
 
   const frags = slides.map((s) => Array.from(s.querySelectorAll(".fragment")));
+  const embeds = slides.map((s) => s.querySelector("iframe.embed-frame"));
   let index = 0, step = 0;
+
+  // Mount whisper-quiet top-right dock for full-bleed embedded webpage slides
+  const dockZone = document.createElement("div");
+  dockZone.className = "embed-dock-zone";
+  dockZone.innerHTML = `<div class="embed-dock" role="toolbar" aria-label="Embedded slide controls">
+    <button type="button" data-embed-act="prev" title="Previous slide (Left)">&larr;</button>
+    <button type="button" data-embed-act="next" title="Next slide (Right)">&rarr;</button>
+    <span class="sep"></span>
+    <button type="button" data-embed-act="reload" title="Reload embedded page">Reload</button>
+    <button type="button" data-embed-act="open" title="Open in new tab">Open &nearr;</button>
+    <span class="sep"></span>
+    <button type="button" data-embed-act="grid" title="Overview (g)">Grid</button>
+  </div>`;
+  deck.appendChild(dockZone);
 
   // ── scale the 1280x800 stage to the window ──────────────────────────────
   const W = 1280, H = 800;
@@ -57,6 +73,16 @@
       s.classList.add("is-settled");
     }
     if (still) s.classList.add("is-settled");
+    const isEmbed = s.classList.contains("c-embed");
+    deck.classList.toggle("is-embed-active", isEmbed);
+    const frame = embeds[index];
+    if (frame && !still && !deck.classList.contains("is-grid")) {
+      if (!frame.getAttribute("src") && frame.dataset.src) frame.setAttribute("src", frame.dataset.src);
+    }
+    if (!frame && document.activeElement && document.activeElement.tagName === "IFRAME") {
+      document.activeElement.blur();
+      window.focus();
+    }
     if (counter) counter.textContent = `${String(index + 1).padStart(2, "0")} / ${String(slides.length).padStart(2, "0")}`;
     if (bar) bar.style.transform = `scaleX(${(index + 1) / slides.length})`;
     const h = `#${index + 1}`;
@@ -93,7 +119,7 @@
     }
   });
   deck.addEventListener("click", (e) => {
-    if (e.target.closest("a, button, details, summary, .chrome")) return;
+    if (e.target.closest("a, button, details, summary, iframe, .chrome, .embed-dock-zone, .c-embed")) return;
     if (deck.classList.contains("is-grid")) return;
     const x = e.clientX / window.innerWidth;
     x < 0.25 ? prev() : next();
@@ -138,6 +164,50 @@
     e.stopPropagation();
     ({ prev, next, theme: toggleTheme, full: toggleFull, grid: toggleGrid })[b.dataset.act]?.();
   }));
+  function reloadEmbed() {
+    const f = embeds[index];
+    if (!f) return;
+    const u = f.dataset.src || f.getAttribute("src") || "";
+    if (!u) return;
+    f.setAttribute("src", "about:blank");
+    requestAnimationFrame(() => f.setAttribute("src", u));
+  }
+  function openEmbed() {
+    const f = embeds[index];
+    const u = f?.dataset.src || f?.getAttribute("src") || "";
+    if (u) window.open(u, "_blank", "noopener");
+  }
+  dockZone.querySelectorAll("[data-embed-act]").forEach((b) => b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    window.focus();
+    ({ prev, next, reload: reloadEmbed, open: openEmbed, grid: toggleGrid })[b.dataset.embedAct]?.();
+  }));
+
+  // Native DeckStage bridge (Cmd+[/] + floating Stage Bar)
+  window.__deckstageNav = (cmd) => {
+    window.focus();
+    if (document.activeElement && document.activeElement.tagName === "IFRAME") document.activeElement.blur();
+    switch (cmd) {
+      case "next": next(); break;
+      case "prev": prev(); break;
+      case "overview": toggleGrid(); break;
+      case "theme": toggleTheme(); break;
+      case "replay": go(index, { cause: "forward-slide" }); break;
+      case "reloadEmbed": reloadEmbed(); break;
+      case "openEmbed": openEmbed(); break;
+      default: break;
+    }
+  };
+  window.__deckstageState = () => ({
+    index: index + 1,
+    total: slides.length,
+    title: slides[index]?.querySelector("h1, h2")?.textContent?.trim() || "",
+    theme: root.getAttribute("data-theme") === "dark" ? "dark" : "light",
+    notesOpen: false,
+    overviewOpen: deck.classList.contains("is-grid"),
+    isEmbed: Boolean(embeds[index]),
+    embedUrl: embeds[index]?.dataset.src || embeds[index]?.getAttribute("src") || "",
+  });
 
   // ── boot ────────────────────────────────────────────────────────────────
   const n = parseInt(location.hash.slice(1), 10);

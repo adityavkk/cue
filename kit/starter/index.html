@@ -118,7 +118,28 @@
         </div>
       </section>
 
-      <!-- Slide 5: Two-Column Closing Spread -->
+      <!-- Slide 5: Full-Bleed Embedded Webpage (Live Demo) -->
+      <section
+        class="slide is-embed"
+        data-hide-progress
+        data-part="Live Embed"
+        data-title="Flea Circus Live"
+        data-notes="Full-bleed interactive webpage embedded directly inside the deck. Lazy-loads on arrival, shows a static card in Overview and PDF print, and lets you interact freely. Hover the top-right corner (or press Cmd+[ / Cmd+] in DeckStage) to step to the next slide even after clicking inside the page."
+      >
+        <div class="embed-placeholder" aria-hidden="true">
+          <p class="embed-placeholder-title">Flea Circus Live</p>
+          <p class="embed-placeholder-url">https://fleacircus.dev</p>
+          <p class="embed-placeholder-hint">Interactive full-bleed webpage embed</p>
+        </div>
+        <iframe
+          class="embed-stage"
+          data-src="https://fleacircus.dev"
+          title="Flea Circus live interactive webpage"
+          allow="fullscreen; clipboard-write"
+        ></iframe>
+      </section>
+
+      <!-- Slide 6: Two-Column Closing Spread -->
       <section
         class="slide is-wide"
         data-part="Closing"
@@ -132,18 +153,18 @@
             <div class="s0">
               <h3 class="col-head a-rise" style="--d:0.08s">In any browser</h3>
               <ul class="ledger-list is-primary a-rise" style="--d:0.18s">
-                <li>Arrow keys or Space advance clicks, then slides.</li>
-                <li>Press o for the live miniature Overview.</li>
-                <li>Press w to pop out the synced Presenter Console.</li>
+                <li>Hover the top-right corner (or press m) for the Stage Menu.</li>
+                <li>Press o for Overview, w for synced Presenter Console.</li>
+                <li>Embed live full-bleed web apps with <code>.slide.is-embed</code>.</li>
                 <li>Print to PDF for crisp 16:9 handouts.</li>
               </ul>
             </div>
             <div class="st s1">
               <h3 class="col-head a-rise" style="--d:0.08s">On macOS with DeckStage</h3>
               <ul class="ledger-list is-primary a-rise" style="--d:0.18s">
-                <li>Run <code>deckstage index.html</code> for 1-screen zero-bar presentation.</li>
-                <li>Add <code>--presenter</code> for dual-display Audience + Notes.</li>
-                <li>Click external links to hand off cleanly to your browser.</li>
+                <li>Double-click <code>DeckStage.app</code> for the GUI launcher and recent decks.</li>
+                <li>Hover the top-right corner (or press Cmd+K) for the floating Stage Bar.</li>
+                <li>Use Cmd+[ and Cmd+] to change slides even inside embedded iframes.</li>
                 <li>Press Cmd+Tab to switch apps and jump right back.</li>
               </ul>
             </div>

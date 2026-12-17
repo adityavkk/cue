@@ -78,6 +78,49 @@ code { font-family: var(--mono); font-size: .88em; background: var(--tint); colo
 .c-section .lede { margin-left: auto; margin-right: auto; text-align: center; max-width: 640px; }
 .c-section .eyebrow { justify-content: center; }
 
+/* full-bleed embedded webpage (c-embed) */
+.slide.c-embed { padding: 0; background: var(--paper); }
+.c-embed .embed-placeholder {
+  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center;
+  gap: 14px; padding: 64px; text-align: center; background: var(--paper); color: var(--ink);
+}
+.c-embed .embed-placeholder h2 { font-size: 52px; }
+.c-embed .embed-url { font: 500 18px/1.3 var(--mono); color: var(--accent); margin: 0; }
+.c-embed .embed-hint { font-size: 16px; color: var(--muted); margin: 0; }
+.c-embed .embed-frame {
+  position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; background: transparent;
+}
+.js .deck.is-embed-active:not(.is-grid) .stage {
+  left: 0; top: 0; width: 100%; height: 100%; transform: none;
+}
+.js .deck.is-embed-active:not(.is-grid) .slide.c-embed {
+  width: 100%; height: 100%;
+}
+.js .deck.is-embed-active:not(.is-grid) .chrome {
+  opacity: 0; pointer-events: none; transition: opacity .2s ease;
+}
+.embed-dock-zone {
+  position: fixed; top: 0; right: 0; z-index: 25;
+  padding: 12px 14px 32px 48px; opacity: 0; pointer-events: none;
+  transition: opacity .18s ease;
+}
+.js .deck.is-embed-active:not(.is-grid) .embed-dock-zone { pointer-events: auto; }
+.embed-dock-zone:hover, .embed-dock-zone:focus-within { opacity: 1; }
+.embed-dock {
+  display: inline-flex; align-items: center; gap: 2px; padding: 4px 6px;
+  border-radius: 10px; border: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  backdrop-filter: blur(10px);
+}
+.embed-dock button {
+  appearance: none; border: 0; background: none; color: var(--ink);
+  font: 500 12px/1 var(--mono); padding: 7px 10px; border-radius: 7px; cursor: pointer;
+}
+.embed-dock button:hover, .embed-dock button:focus-visible { background: var(--tint); color: var(--accent); outline: none; }
+.embed-dock .sep { width: 1px; height: 16px; background: var(--rule); margin: 0 3px; }
+.deck.is-grid .c-embed .embed-frame { display: none; }
+.is-native-stage .embed-dock-zone { display: none !important; }
+
 /* ── recipe strip: how this figure is built ─────────────────────────────── */
 .recipe {
   position: absolute; left: 72px; right: 72px; bottom: 74px;
@@ -168,5 +211,5 @@ html:not(.js) .chrome { display: none; }
   .js .deck { height: auto; overflow: visible; }
   .js .stage { position: static; transform: none; height: auto; }
   .js .slide { position: relative; opacity: 1; visibility: visible; break-after: page; }
-  .chrome { display: none; }
+  .chrome, .embed-dock-zone, .c-embed .embed-frame { display: none !important; }
 }

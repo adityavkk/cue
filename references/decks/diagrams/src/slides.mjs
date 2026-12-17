@@ -33,6 +33,12 @@ const section = (eb, title, lede) => ({
   html: `<section class="slide c-section">${eyebrow(eb)}<h2>${title}</h2><p class="lede">${lede}</p></section>`,
 });
 const plain = (cls, inner, css = "") => ({ html: `<section class="slide ${cls}">${inner}</section>`, css });
+const liveEmbed = ({ eb, title, url, hint = "Full-bleed embedded webpage. Hover top-right (or Cmd+[ / Cmd+] in DeckStage) to step slides." }) => ({
+  html: `<section class="slide c-embed">
+<div class="embed-placeholder">${eyebrow(...eb)}<h2>${title}</h2><p class="embed-url">${url}</p><p class="embed-hint">${hint}</p></div>
+<iframe class="embed-frame" data-src="${url}" title="${title.replace(/<[^>]+>/g, "")}" allow="fullscreen; clipboard-write"></iframe>
+</section>`,
+});
 const head = (eb, title, lede = "") => `<div class="head"><div>${eyebrow(...eb)}<h2>${title}</h2></div>${lede ? `<p class="lede">${lede}</p>` : ""}</div>`;
 
 const cover = plain("c-cover", `<div class="art">${sys.cover}</div>
@@ -154,6 +160,11 @@ export const slides = [
     lede: "The same L-1 stack twice: first the shape, then a sticker per card. Stickers pair a word with the dot.",
     fig: stack,
     qual: "<b>Illustrative.</b> Dates and status are examples of the overlay, not a roadmap.",
+  }),
+  liveEmbed({
+    eb: ["Live embed", "Full-bleed iframe"],
+    title: "Embed a <em>live webpage</em> edge to edge.",
+    url: "https://fleacircus.dev",
   }),
   section("Part 03", "Process <em>strips</em>", "One engine, six columns, two domains, three acts. Dots are work; density is time. The columns never move, so the acts read as one story."),
   stageSlide({

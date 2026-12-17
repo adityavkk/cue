@@ -1,13 +1,14 @@
 import AppKit
 import Foundation
+import UniformTypeIdentifiers
 import WebKit
 
-// MARK: - CLI Configuration
+// MARK: - CLI Parsing
 
 struct LaunchConfig {
-    let targetURL: URL
-    let isLocalFile: Bool
-    let readAccessDir: URL?
+    var targetURL: URL?
+    var isLocalFile: Bool
+    var readAccessDir: URL?
     var screenIndex: Int?
     var presenterMode: Bool
     var allowMenuHover: Bool
@@ -15,46 +16,65 @@ struct LaunchConfig {
 }
 
 func printUsage() {
-    let msg = """
-    deckstage - Native Keynote-grade macOS stage presenter for HTML slide decks
+    let text = """
+    DeckStage — Native macOS Keynote-grade stage presenter for HTML slide decks.
 
     Usage:
-      deckstage <url-or-html-file> [options]
-
-    Examples:
-      deckstage https://adityavkk.github.io/fleacircus/deck.html
-      deckstage slides/index.html
-      deckstage slides/index.html --presenter
-      deckstage https://adityavkk.github.io/fleacircus/deck.html --screen 1
+      deckstage [<url-or-html-file>] [options]
+      (Run with no arguments or double-click DeckStage.app to open the GUI Launcher.)
 
     Options:
       --presenter         Open synced Presenter Console alongside Audience Stage
-      --screen <index>    Target display index (0 = primary, 1 = external, ...)
-      --allow-menu-hover  Auto-hide menu bar on hover instead of strict lock
-      --windowed          Start in a regular window (toggle stage with Cmd+Shift+F)
+      --screen <index>    Place Audience Stage on a specific display (0, 1, ...)
+      --allow-menu-hover  Allow macOS menu bar to appear on top-edge mouse hover
+      --windowed          Start in a normal resizable window instead of Stage Lock
       --list-screens      Print available displays and exit
-      -h, --help          Show this help message
+      --help, -h          Show this help
 
-    Shortcuts while presenting:
-      Arrow keys / Space  Advance / step back through slides
-      Cmd+Shift+F         Toggle zero-chrome stage mode vs regular window
-      Cmd+P               Open / focus synced Presenter Console
-      Cmd+D               Move audience stage to next display
-      Cmd+R               Reload deck
-      Cmd+O               Open deck URL in default browser
-      Cmd+Tab             Switch cleanly to another app (restores OS menu bar)
-      Cmd+Q               Quit DeckStage
+    Controls while presenting:
+      Hover top-right / Cmd+K   Show floating Stage Bar (works even over iframes)
+      Cmd+L                     Open Deck Launcher (pick URL, file, screen, mode)
+      Cmd+[ / Cmd+]             Previous / Next slide (escapes embedded iframes)
+      Cmd+P                     Open / focus Presenter Console
+      Cmd+Shift+F               Toggle zero-chrome Stage Lock vs. Windowed
+      Cmd+D                     Move Stage to next display
+      Cmd+R                     Reload deck
+      Cmd+O                     Open current deck in default browser
+      Cmd+Q                     Quit DeckStage
     """
-    print(msg)
+    fputs(text + "\n", stderr)
+}
+
+func resolveTarget(_ raw: String) -> (url: URL, isLocalFile: Bool, readAccessDir: URL?)? {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
+        guard let url = URL(string: trimmed) else { return nil }
+        return (url, false, nil)
+    }
+    let expanded = (trimmed as NSString).expandingTildeInPath
+    let fileURL = URL(fileURLWithPath: expanded).standardizedFileURL
+    var isDir: ObjCBool = false
+    guard FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDir) else {
+        return nil
+    }
+    let resolvedFile = isDir.boolValue ? fileURL.appendingPathComponent("index.html") : fileURL
+    guard FileManager.default.fileExists(atPath: resolvedFile.path) else {
+        return nil
+    }
+    return (resolvedFile, true, resolvedFile.deletingLastPathComponent())
 }
 
 func parseArgs() -> LaunchConfig? {
-    let args = Array(CommandLine.arguments.dropFirst())
-    if args.isEmpty || args.contains("-h") || args.contains("--help") {
+    // Strip macOS LaunchServices -psn_* argument when double-clicked from Finder/Spotlight
+    let args = Array(CommandLine.arguments.dropFirst()).filter { !$0.hasPrefix("-psn_") }
+
+    if args.contains("--help") || args.contains("-h") {
         printUsage()
         return nil
     }
     if args.contains("--list-screens") {
+        _ = NSApplication.shared
         for (i, screen) in NSScreen.screens.enumerated() {
             let f = screen.frame
             let name = screen.localizedName.isEmpty ? "Display \(i + 1)" : screen.localizedName
@@ -100,19 +120,10 @@ func parseArgs() -> LaunchConfig? {
         i += 1
     }
 
+    // No target passed -> launch GUI Launcher window
     guard let rawTarget = targetArg else {
-        fputs("error: missing <url-or-html-file>\n", stderr)
-        printUsage()
-        exit(2)
-    }
-
-    if rawTarget.hasPrefix("http://") || rawTarget.hasPrefix("https://") {
-        guard let url = URL(string: rawTarget) else {
-            fputs("error: invalid URL '\(rawTarget)'\n", stderr)
-            exit(2)
-        }
         return LaunchConfig(
-            targetURL: url,
+            targetURL: nil,
             isLocalFile: false,
             readAccessDir: nil,
             screenIndex: screenIndex,
@@ -122,22 +133,15 @@ func parseArgs() -> LaunchConfig? {
         )
     }
 
-    let expanded = (rawTarget as NSString).expandingTildeInPath
-    let fileURL = URL(fileURLWithPath: expanded).standardizedFileURL
-    var isDir: ObjCBool = false
-    guard FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDir) else {
-        fputs("error: file not found: \(fileURL.path)\n", stderr)
+    guard let resolved = resolveTarget(rawTarget) else {
+        fputs("error: invalid URL or file not found: \(rawTarget)\n", stderr)
         exit(2)
     }
-    let resolvedFile = isDir.boolValue ? fileURL.appendingPathComponent("index.html") : fileURL
-    guard FileManager.default.fileExists(atPath: resolvedFile.path) else {
-        fputs("error: file not found: \(resolvedFile.path)\n", stderr)
-        exit(2)
-    }
+
     return LaunchConfig(
-        targetURL: resolvedFile,
-        isLocalFile: true,
-        readAccessDir: resolvedFile.deletingLastPathComponent(),
+        targetURL: resolved.url,
+        isLocalFile: resolved.isLocalFile,
+        readAccessDir: resolved.readAccessDir,
         screenIndex: screenIndex,
         presenterMode: presenterMode,
         allowMenuHover: allowMenuHover,
@@ -145,22 +149,68 @@ func parseArgs() -> LaunchConfig? {
     )
 }
 
-// MARK: - Borderless Keynote-Grade Stage Window
+// MARK: - Borderless Keynote-Grade Stage Window & Non-Activating HUD Panel
 
 final class StageWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
 }
 
+final class StageHudPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+// MARK: - Recent Decks Store
+
+enum RecentDecks {
+    private static let key = "DeckStage.recentDecks.v1"
+    static let defaults: [String] = [
+        "https://adityavkk.github.io/fleacircus/deck.html",
+        "https://adityavkk.github.io/deckstage/kit/starter/",
+        "https://adityavkk.github.io/deckstage/references/decks/diagrams/",
+    ]
+
+    static func load() -> [String] {
+        let saved = UserDefaults.standard.stringArray(forKey: key) ?? []
+        if saved.isEmpty { return defaults }
+        return saved
+    }
+
+    static func record(_ entry: String) {
+        let trimmed = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var list = load().filter { $0 != trimmed }
+        list.insert(trimmed, at: 0)
+        if list.count > 8 { list = Array(list.prefix(8)) }
+        UserDefaults.standard.set(list, forKey: key)
+    }
+}
+
 // MARK: - DeckStage Application Delegate
 
 @MainActor
 final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
-    private let config: LaunchConfig
-    private var audienceWindow: NSWindow!
-    private var audienceWebView: WKWebView!
+    private var config: LaunchConfig
+    private var audienceWindow: NSWindow?
+    private var audienceWebView: WKWebView?
     private var presenterWindow: NSWindow?
     private var presenterWebView: WKWebView?
+    private var launcherWindow: NSWindow?
+    private var launcherURLField: NSTextField?
+    private var launcherScreenPopup: NSPopUpButton?
+    private var launcherPresenterCheck: NSButton?
+    private var launcherWindowedCheck: NSButton?
+    private var launcherRecentStack: NSStackView?
+    private var launcherErrorLabel: NSTextField?
+
+    private var hudPanel: StageHudPanel?
+    private var hudMoreButton: NSButton?
+    private var hudVisible = false
+    private var hudPinned = false
+    private var hudHideTimer: Timer?
+    private var mouseMonitor: Any?
+
     private var stageModeActive: Bool
     private var activeScreenIndex: Int = 0
     private let sharedDataStore = WKWebsiteDataStore.default()
@@ -173,13 +223,24 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenus()
-        activeScreenIndex = resolveAudienceScreenIndex()
-        createAudienceWindow()
-        if config.presenterMode {
-            openOrFocusPresenterWindow()
+        installMouseMonitor()
+        if config.targetURL != nil {
+            launchCurrentConfig()
+        } else {
+            showLauncher()
         }
-        NSApp.activate(ignoringOtherApps: true)
-        applyPresentationState(appIsActive: true)
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let first = urls.first else { return }
+        let target = first.isFileURL ? first.path : first.absoluteString
+        if let resolved = resolveTarget(target) {
+            config.targetURL = resolved.url
+            config.isLocalFile = resolved.isLocalFile
+            config.readAccessDir = resolved.readAccessDir
+            RecentDecks.record(target)
+            launchCurrentConfig()
+        }
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -187,11 +248,291 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     }
 
     func applicationDidResignActive(_ notification: Notification) {
+        setHudVisible(false, pinned: false)
         applyPresentationState(appIsActive: false)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
+    }
+
+    // MARK: - GUI Launcher Window
+
+    @objc private func showLauncher() {
+        setHudVisible(false, pinned: false)
+        // Release Stage Lock so the Launcher window is comfortable and visible
+        NSApp.presentationOptions = []
+        audienceWindow?.level = .normal
+
+        if let existing = launcherWindow {
+            refreshLauncherDynamicFields()
+            existing.center()
+            existing.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
+        let win = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 580, height: 470),
+            styleMask: [.titled, .closable, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        win.title = "DeckStage"
+        win.isReleasedWhenClosed = false
+        win.center()
+
+        let content = NSView(frame: win.contentView!.bounds)
+        content.autoresizingMask = [.width, .height]
+        win.contentView = content
+
+        let root = NSStackView()
+        root.orientation = .vertical
+        root.alignment = .leading
+        root.spacing = 14
+        root.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(root)
+        NSLayoutConstraint.activate([
+            root.topAnchor.constraint(equalTo: content.topAnchor, constant: 22),
+            root.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
+            root.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
+            root.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -20),
+        ])
+
+        // Heading
+        let titleLabel = NSTextField(labelWithString: "DeckStage")
+        titleLabel.font = NSFont.systemFont(ofSize: 22, weight: .semibold)
+        let subLabel = NSTextField(labelWithString: "Open any HTML slide deck in Keynote-grade fullscreen with zero OS chrome.")
+        subLabel.font = NSFont.systemFont(ofSize: 12.5)
+        subLabel.textColor = .secondaryLabelColor
+        root.addArrangedSubview(titleLabel)
+        root.addArrangedSubview(subLabel)
+        root.setCustomSpacing(4, after: titleLabel)
+
+        // URL / File row
+        let urlLabel = NSTextField(labelWithString: "Deck URL or local HTML file")
+        urlLabel.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        root.addArrangedSubview(urlLabel)
+        root.setCustomSpacing(6, after: urlLabel)
+
+        let urlRow = NSStackView()
+        urlRow.orientation = .horizontal
+        urlRow.spacing = 8
+        urlRow.translatesAutoresizingMaskIntoConstraints = false
+        let field = NSTextField()
+        field.placeholderString = "https://adityavkk.github.io/fleacircus/deck.html or /path/to/deck.html"
+        field.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        field.lineBreakMode = .byTruncatingHead
+        field.target = self
+        field.action = #selector(launchFromLauncher)
+        let browseBtn = NSButton(title: "Choose File…", target: self, action: #selector(chooseDeckFile))
+        browseBtn.bezelStyle = .rounded
+        browseBtn.setContentHuggingPriority(.required, for: .horizontal)
+        urlRow.addArrangedSubview(field)
+        urlRow.addArrangedSubview(browseBtn)
+        root.addArrangedSubview(urlRow)
+        urlRow.widthAnchor.constraint(equalTo: root.widthAnchor).isActive = true
+        launcherURLField = field
+
+        // Error label (hidden unless needed)
+        let errLabel = NSTextField(labelWithString: "")
+        errLabel.font = NSFont.systemFont(ofSize: 11.5)
+        errLabel.textColor = .systemRed
+        errLabel.isHidden = true
+        root.addArrangedSubview(errLabel)
+        launcherErrorLabel = errLabel
+
+        // Options row: Display picker + Checkboxes
+        let optRow = NSStackView()
+        optRow.orientation = .horizontal
+        optRow.alignment = .centerY
+        optRow.spacing = 12
+        let screenLbl = NSTextField(labelWithString: "Display:")
+        screenLbl.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        let popup = NSPopUpButton()
+        popup.widthAnchor.constraint(greaterThanOrEqualToConstant: 240).isActive = true
+        optRow.addArrangedSubview(screenLbl)
+        optRow.addArrangedSubview(popup)
+        root.addArrangedSubview(optRow)
+        launcherScreenPopup = popup
+
+        let checksRow = NSStackView()
+        checksRow.orientation = .horizontal
+        checksRow.spacing = 18
+        let presenterCheck = NSButton(checkboxWithTitle: "Open Presenter Console", target: nil, action: nil)
+        let windowedCheck = NSButton(checkboxWithTitle: "Start windowed", target: nil, action: nil)
+        checksRow.addArrangedSubview(presenterCheck)
+        checksRow.addArrangedSubview(windowedCheck)
+        root.addArrangedSubview(checksRow)
+        launcherPresenterCheck = presenterCheck
+        launcherWindowedCheck = windowedCheck
+
+        // Recent decks section
+        let recentLbl = NSTextField(labelWithString: "Quick open & recent decks")
+        recentLbl.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        recentLbl.textColor = .secondaryLabelColor
+        root.addArrangedSubview(recentLbl)
+        root.setCustomSpacing(6, after: recentLbl)
+
+        let recentStack = NSStackView()
+        recentStack.orientation = .vertical
+        recentStack.alignment = .leading
+        recentStack.spacing = 5
+        recentStack.translatesAutoresizingMaskIntoConstraints = false
+        root.addArrangedSubview(recentStack)
+        recentStack.widthAnchor.constraint(equalTo: root.widthAnchor).isActive = true
+        launcherRecentStack = recentStack
+
+        // Bottom hint + Present button
+        let sep = NSBox()
+        sep.boxType = .separator
+        sep.translatesAutoresizingMaskIntoConstraints = false
+        root.addArrangedSubview(sep)
+        sep.widthAnchor.constraint(equalTo: root.widthAnchor).isActive = true
+
+        let footer = NSStackView()
+        footer.orientation = .horizontal
+        footer.alignment = .centerY
+        footer.distribution = .fill
+        footer.translatesAutoresizingMaskIntoConstraints = false
+        let hint = NSTextField(labelWithString: "On stage: hover top-right (or Cmd+K) for controls · Cmd+[/] escapes iframes")
+        hint.font = NSFont.systemFont(ofSize: 11)
+        hint.textColor = .secondaryLabelColor
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let presentBtn = NSButton(title: "Present", target: self, action: #selector(launchFromLauncher))
+        presentBtn.bezelStyle = .rounded
+        presentBtn.keyEquivalent = "\r"
+        presentBtn.setContentHuggingPriority(.required, for: .horizontal)
+        footer.addArrangedSubview(hint)
+        footer.addArrangedSubview(spacer)
+        footer.addArrangedSubview(presentBtn)
+        root.addArrangedSubview(footer)
+        footer.widthAnchor.constraint(equalTo: root.widthAnchor).isActive = true
+
+        launcherWindow = win
+        refreshLauncherDynamicFields()
+        win.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func refreshLauncherDynamicFields() {
+        let recents = RecentDecks.load()
+        if let field = launcherURLField {
+            if let current = config.targetURL {
+                field.stringValue = current.isFileURL ? current.path : current.absoluteString
+            } else if field.stringValue.isEmpty, let first = recents.first {
+                field.stringValue = first
+            }
+        }
+        launcherErrorLabel?.isHidden = true
+        launcherPresenterCheck?.state = config.presenterMode ? .on : .off
+        launcherWindowedCheck?.state = config.startWindowed ? .on : .off
+
+        if let popup = launcherScreenPopup {
+            popup.removeAllItems()
+            popup.addItem(withTitle: "Auto (external display if connected)")
+            for (i, screen) in NSScreen.screens.enumerated() {
+                let f = screen.frame
+                let name = screen.localizedName.isEmpty ? "Display \(i + 1)" : screen.localizedName
+                popup.addItem(withTitle: "[\(i)] \(name) (\(Int(f.width))×\(Int(f.height)))")
+            }
+            if let idx = config.screenIndex, idx + 1 < popup.numberOfItems {
+                popup.selectItem(at: idx + 1)
+            } else {
+                popup.selectItem(at: 0)
+            }
+        }
+
+        if let stack = launcherRecentStack {
+            for v in stack.arrangedSubviews {
+                stack.removeArrangedSubview(v)
+                v.removeFromSuperview()
+            }
+            for entry in recents.prefix(5) {
+                let btn = NSButton(title: entry, target: self, action: #selector(pickRecentDeck(_:)))
+                btn.bezelStyle = .recessed
+                btn.font = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
+                btn.alignment = .left
+                btn.lineBreakMode = .byTruncatingMiddle
+                btn.toolTip = entry
+                stack.addArrangedSubview(btn)
+                btn.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+            }
+        }
+    }
+
+    @objc private func chooseDeckFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.html]
+        panel.message = "Choose an HTML slide deck to present in DeckStage"
+        if panel.runModal() == .OK, let url = panel.url {
+            launcherURLField?.stringValue = url.path
+            launcherErrorLabel?.isHidden = true
+        }
+    }
+
+    @objc private func pickRecentDeck(_ sender: NSButton) {
+        launcherURLField?.stringValue = sender.title
+        launcherErrorLabel?.isHidden = true
+        launchFromLauncher()
+    }
+
+    @objc private func launchFromLauncher() {
+        let raw = launcherURLField?.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard let resolved = resolveTarget(raw) else {
+            launcherErrorLabel?.stringValue = "Could not open '\(raw)'. Enter an https:// URL or an existing HTML file."
+            launcherErrorLabel?.isHidden = false
+            return
+        }
+        launcherErrorLabel?.isHidden = true
+        RecentDecks.record(raw)
+
+        config.targetURL = resolved.url
+        config.isLocalFile = resolved.isLocalFile
+        config.readAccessDir = resolved.readAccessDir
+        config.presenterMode = (launcherPresenterCheck?.state == .on)
+        config.startWindowed = (launcherWindowedCheck?.state == .on)
+        stageModeActive = !config.startWindowed
+
+        if let popup = launcherScreenPopup {
+            let sel = popup.indexOfSelectedItem
+            config.screenIndex = (sel > 0) ? (sel - 1) : nil
+        }
+
+        launcherWindow?.orderOut(nil)
+        launchCurrentConfig()
+    }
+
+    private func launchCurrentConfig() {
+        guard config.targetURL != nil else { return }
+        if let url = config.targetURL {
+            RecentDecks.record(url.isFileURL ? url.path : url.absoluteString)
+        }
+        activeScreenIndex = resolveAudienceScreenIndex()
+
+        if let existingWin = audienceWindow, let existingWV = audienceWebView {
+            loadDeck(into: existingWV, isPresenter: false)
+            applyWindowChromeForStageMode()
+            existingWin.makeKeyAndOrderFront(nil)
+            if let pWV = presenterWebView {
+                loadDeck(into: pWV, isPresenter: true)
+            } else if config.presenterMode {
+                openOrFocusPresenterWindow()
+            }
+        } else {
+            createAudienceWindow()
+            if config.presenterMode {
+                openOrFocusPresenterWindow()
+            }
+        }
+
+        ensureHudPanel()
+        NSApp.activate(ignoringOtherApps: true)
+        applyPresentationState(appIsActive: true)
     }
 
     // MARK: - Display Resolution & Presentation Lock
@@ -202,11 +543,9 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         if let requested = config.screenIndex, requested >= 0, requested < screens.count {
             return requested
         }
-        // In presenter mode with 2+ displays, default Audience Stage to the external display.
         if config.presenterMode && screens.count > 1 {
             return 1
         }
-        // Otherwise pick whichever screen currently holds the cursor.
         let mouse = NSEvent.mouseLocation
         if let hit = screens.firstIndex(where: { NSMouseInRect(mouse, $0.frame, false) }) {
             return hit
@@ -221,8 +560,9 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     }
 
     private func applyPresentationState(appIsActive: Bool) {
-        guard audienceWindow != nil else { return }
-        if !stageModeActive || !appIsActive {
+        guard let audienceWindow else { return }
+        let launcherOpen = (launcherWindow?.isVisible == true)
+        if !stageModeActive || !appIsActive || launcherOpen {
             NSApp.presentationOptions = []
             audienceWindow.level = .normal
             return
@@ -233,16 +573,223 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
 
         let multiScreenPresenter = (presenterWindow != nil && NSScreen.screens.count > 1)
         if multiScreenPresenter {
-            // Keep presenter laptop bar usable while locking Audience Stage above the projector's menu bar.
             NSApp.presentationOptions = []
             audienceWindow.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 1)
         } else {
-            // True Keynote 1-screen lock: hide OS menu bar & Dock unconditionally while DeckStage is active.
             NSApp.presentationOptions = config.allowMenuHover
                 ? [.autoHideMenuBar, .autoHideDock]
                 : [.hideMenuBar, .hideDock]
             audienceWindow.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 1)
         }
+        repositionHudPanel()
+    }
+
+    // MARK: - Native Floating Stage Bar HUD (invisible at rest; top-right hover or Cmd+K)
+
+    private func ensureHudPanel() {
+        if hudPanel != nil { return }
+
+        let panel = StageHudPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 470, height: 38),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.hidesOnDeactivate = true
+        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 2)
+        panel.alphaValue = 0
+        panel.ignoresMouseEvents = true
+
+        let effect = NSVisualEffectView(frame: panel.contentView!.bounds)
+        effect.autoresizingMask = [.width, .height]
+        effect.material = .hudWindow
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        effect.wantsLayer = true
+        effect.layer?.cornerRadius = 8
+        effect.layer?.borderWidth = 1
+        effect.layer?.borderColor = NSColor.white.withAlphaComponent(0.16).cgColor
+        effect.appearance = NSAppearance(named: .darkAqua)
+        panel.contentView = effect
+
+        let stack = NSStackView()
+        stack.orientation = .horizontal
+        stack.alignment = .centerY
+        stack.spacing = 4
+        stack.edgeInsets = NSEdgeInsets(top: 5, left: 8, bottom: 5, right: 8)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        effect.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: effect.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: effect.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: effect.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: effect.bottomAnchor),
+        ])
+
+        func hudButton(_ title: String, tip: String, action: Selector) -> NSButton {
+            let b = NSButton(title: title, target: self, action: action)
+            b.bezelStyle = .recessed
+            b.isBordered = false
+            b.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+            b.contentTintColor = .white
+            b.toolTip = tip
+            b.setContentHuggingPriority(.required, for: .horizontal)
+            return b
+        }
+
+        func hudSep() -> NSView {
+            let v = NSView()
+            v.wantsLayer = true
+            v.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.18).cgColor
+            v.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                v.widthAnchor.constraint(equalToConstant: 1),
+                v.heightAnchor.constraint(equalToConstant: 16),
+            ])
+            return v
+        }
+
+        stack.addArrangedSubview(hudButton("←", tip: "Previous slide (Cmd+[)", action: #selector(navPrevSlide)))
+        stack.addArrangedSubview(hudButton("→", tip: "Next slide (Cmd+])", action: #selector(navNextSlide)))
+        stack.addArrangedSubview(hudSep())
+        stack.addArrangedSubview(hudButton("Overview", tip: "Slide overview (o)", action: #selector(navOverview)))
+        stack.addArrangedSubview(hudButton("Presenter", tip: "Open Presenter Console (Cmd+P)", action: #selector(openOrFocusPresenterWindow)))
+        stack.addArrangedSubview(hudButton("Notes", tip: "Toggle speaker notes (s)", action: #selector(navNotes)))
+        stack.addArrangedSubview(hudButton("Theme", tip: "Toggle dark / light theme (t)", action: #selector(navTheme)))
+        stack.addArrangedSubview(hudSep())
+
+        let moreBtn = hudButton("Menu ▾", tip: "All stage options (Cmd+K)", action: #selector(showHudMenu(_:)))
+        stack.addArrangedSubview(moreBtn)
+        hudMoreButton = moreBtn
+
+        panel.setContentSize(stack.fittingSize)
+        hudPanel = panel
+        repositionHudPanel()
+    }
+
+    private func repositionHudPanel() {
+        guard let panel = hudPanel, let win = audienceWindow else { return }
+        let frame = win.frame
+        let size = panel.frame.size
+        let x = frame.maxX - size.width - 14
+        let y = frame.maxY - size.height - 14
+        panel.setFrameOrigin(NSPoint(x: x, y: y))
+    }
+
+    private func setHudVisible(_ visible: Bool, pinned: Bool = false) {
+        guard let panel = hudPanel else { return }
+        hudHideTimer?.invalidate()
+        hudHideTimer = nil
+        hudPinned = visible && pinned
+
+        if visible {
+            repositionHudPanel()
+            if !panel.isVisible {
+                panel.orderFront(nil)
+            }
+            panel.ignoresMouseEvents = false
+            if !hudVisible {
+                hudVisible = true
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0.14
+                    panel.animator().alphaValue = 1
+                }
+            }
+        } else {
+            if hudVisible || panel.alphaValue > 0 {
+                hudVisible = false
+                panel.ignoresMouseEvents = true
+                NSAnimationContext.runAnimationGroup { ctx in
+                    ctx.duration = 0.16
+                    panel.animator().alphaValue = 0
+                }
+            }
+        }
+    }
+
+    private func scheduleHudAutoHide() {
+        guard !hudPinned else { return }
+        hudHideTimer?.invalidate()
+        hudHideTimer = Timer.scheduledTimer(withTimeInterval: 0.55, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let mouse = NSEvent.mouseLocation
+                if let panel = self.hudPanel, panel.frame.insetBy(dx: -16, dy: -16).contains(mouse) {
+                    return
+                }
+                self.setHudVisible(false, pinned: false)
+            }
+        }
+    }
+
+    private func installMouseMonitor() {
+        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved]) { [weak self] event in
+            MainActor.assumeIsolated {
+                self?.handleMouseMoved()
+            }
+            return event
+        }
+    }
+
+    private func handleMouseMoved() {
+        guard NSApp.isActive, let win = audienceWindow, win.isVisible, launcherWindow?.isVisible != true else {
+            return
+        }
+        let mouse = NSEvent.mouseLocation
+        let f = win.frame
+        let hotzone = NSRect(x: f.maxX - 180, y: f.maxY - 64, width: 180, height: 64)
+        let overPanel = hudPanel?.frame.insetBy(dx: -18, dy: -18).contains(mouse) ?? false
+
+        if hotzone.contains(mouse) || (hudVisible && overPanel) {
+            hudHideTimer?.invalidate()
+            if !hudVisible {
+                setHudVisible(true, pinned: false)
+            }
+        } else if hudVisible && !hudPinned {
+            scheduleHudAutoHide()
+        }
+    }
+
+    @objc private func toggleHudPinned() {
+        ensureHudPanel()
+        if hudVisible {
+            setHudVisible(false, pinned: false)
+        } else {
+            setHudVisible(true, pinned: true)
+        }
+    }
+
+    @objc private func showHudMenu(_ sender: NSButton) {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+
+        func add(_ title: String, key: String = "", mods: NSEvent.ModifierFlags = [.command], action: Selector, enabled: Bool = true) {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.keyEquivalentModifierMask = mods
+            item.target = self
+            item.isEnabled = enabled
+            menu.addItem(item)
+        }
+
+        add("Open Deck Launcher…", key: "l", action: #selector(showLauncher))
+        add("Reload Deck", key: "r", action: #selector(reloadDeck))
+        add("Replay Current Slide", action: #selector(navReplay))
+        menu.addItem(NSMenuItem.separator())
+        add("Reload Embedded Page", action: #selector(navReloadEmbed))
+        add("Open Embedded Page in Browser", action: #selector(navOpenEmbed))
+        menu.addItem(NSMenuItem.separator())
+        add(stageModeActive ? "Switch to Windowed Mode" : "Lock Zero-Chrome Stage", key: "f", mods: [.command, .shift], action: #selector(toggleStageMode))
+        add("Move Stage to Next Display", key: "d", action: #selector(moveToNextDisplay), enabled: NSScreen.screens.count > 1)
+        add("Open Deck in Default Browser", key: "o", action: #selector(openInBrowser), enabled: config.targetURL != nil)
+        menu.addItem(NSMenuItem.separator())
+        let quit = NSMenuItem(title: "Quit DeckStage", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(quit)
+
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
     }
 
     // MARK: - WebView Factory
@@ -270,11 +817,12 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     }
 
     private func loadDeck(into webView: WKWebView, isPresenter: Bool) {
+        guard let targetURL = config.targetURL else { return }
         if config.isLocalFile, let dir = config.readAccessDir {
-            webView.loadFileURL(config.targetURL, allowingReadAccessTo: dir)
+            webView.loadFileURL(targetURL, allowingReadAccessTo: dir)
             return
         }
-        if isPresenter, var comps = URLComponents(url: config.targetURL, resolvingAgainstBaseURL: false) {
+        if isPresenter, var comps = URLComponents(url: targetURL, resolvingAgainstBaseURL: false) {
             var q = comps.queryItems ?? []
             if !q.contains(where: { $0.name == "presenter" }) {
                 q.append(URLQueryItem(name: "presenter", value: "1"))
@@ -288,7 +836,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
                 return
             }
         }
-        webView.load(URLRequest(url: config.targetURL))
+        webView.load(URLRequest(url: targetURL))
     }
 
     // MARK: - Windows
@@ -323,13 +871,40 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         win.makeKeyAndOrderFront(nil)
     }
 
+    private func applyWindowChromeForStageMode() {
+        guard let win = audienceWindow else { return }
+        let targetScreen = screen(at: activeScreenIndex)
+        if stageModeActive {
+            win.styleMask = [.borderless]
+            win.hasShadow = false
+            win.setFrame(targetScreen.frame, display: true)
+        } else {
+            win.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            win.title = "DeckStage"
+            win.hasShadow = true
+            let vf = targetScreen.visibleFrame
+            win.setFrame(
+                NSRect(
+                    x: vf.midX - 640,
+                    y: vf.midY - 380,
+                    width: min(1280, vf.width - 40),
+                    height: min(760, vf.height - 40)
+                ),
+                display: true
+            )
+        }
+    }
+
     @objc private func openOrFocusPresenterWindow() {
+        guard config.targetURL != nil else {
+            showLauncher()
+            return
+        }
         if let existing = presenterWindow {
             existing.makeKeyAndOrderFront(nil)
             applyPresentationState(appIsActive: NSApp.isActive)
             return
         }
-        // Place presenter window on primary laptop screen if audience is on external screen.
         let screens = NSScreen.screens
         let presenterScreenIndex = (screens.count > 1 && activeScreenIndex != 0) ? 0 : activeScreenIndex
         let hostScreen = screen(at: presenterScreenIndex)
@@ -373,12 +948,28 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
 
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Open Deck Launcher…", action: #selector(showLauncher), keyEquivalent: "l")
+        appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Quit DeckStage", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         mainMenu.addItem(appItem)
 
+        let editItem = NSMenuItem()
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editItem.submenu = editMenu
+        mainMenu.addItem(editItem)
+
         let viewItem = NSMenuItem()
         let viewMenu = NSMenu(title: "Stage")
+        viewMenu.addItem(withTitle: "Toggle Stage Bar", action: #selector(toggleHudPinned), keyEquivalent: "k")
+        viewMenu.addItem(NSMenuItem.separator())
+        viewMenu.addItem(withTitle: "Previous Slide", action: #selector(navPrevSlide), keyEquivalent: "[")
+        viewMenu.addItem(withTitle: "Next Slide", action: #selector(navNextSlide), keyEquivalent: "]")
+        viewMenu.addItem(NSMenuItem.separator())
         let toggleItem = NSMenuItem(title: "Toggle Zero-Chrome Stage", action: #selector(toggleStageMode), keyEquivalent: "f")
         toggleItem.keyEquivalentModifierMask = [.command, .shift]
         viewMenu.addItem(toggleItem)
@@ -393,29 +984,42 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         NSApp.mainMenu = mainMenu
     }
 
-    @objc private func toggleStageMode() {
-        stageModeActive.toggle()
-        let targetScreen = screen(at: activeScreenIndex)
-        if stageModeActive {
-            audienceWindow.styleMask = [.borderless]
-            audienceWindow.hasShadow = false
-            audienceWindow.setFrame(targetScreen.frame, display: true)
+    private func sendDeckCommand(_ cmd: String, fallbackKey: String? = nil) {
+        guard let wv = audienceWebView else { return }
+        let fallbackJS: String
+        if let key = fallbackKey {
+            fallbackJS = "else { document.dispatchEvent(new KeyboardEvent('keydown', { key: '\(key)', bubbles: true })); }"
         } else {
-            audienceWindow.styleMask = [.titled, .closable, .miniaturizable, .resizable]
-            audienceWindow.title = "DeckStage"
-            audienceWindow.hasShadow = true
-            let vf = targetScreen.visibleFrame
-            audienceWindow.setFrame(
-                NSRect(
-                    x: vf.midX - 640,
-                    y: vf.midY - 380,
-                    width: min(1280, vf.width - 40),
-                    height: min(760, vf.height - 40)
-                ),
-                display: true
-            )
+            fallbackJS = ""
         }
-        audienceWindow.makeKeyAndOrderFront(nil)
+        let js = """
+        (function() {
+          window.focus();
+          if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
+            document.activeElement.blur();
+          }
+          if (typeof window.__deckstageNav === 'function') {
+            window.__deckstageNav('\(cmd)');
+          } \(fallbackJS)
+        })();
+        """
+        wv.evaluateJavaScript(js, completionHandler: nil)
+    }
+
+    @objc private func navPrevSlide() { sendDeckCommand("prev", fallbackKey: "ArrowLeft") }
+    @objc private func navNextSlide() { sendDeckCommand("next", fallbackKey: "ArrowRight") }
+    @objc private func navOverview() { sendDeckCommand("overview", fallbackKey: "o") }
+    @objc private func navNotes() { sendDeckCommand("notes", fallbackKey: "s") }
+    @objc private func navTheme() { sendDeckCommand("theme", fallbackKey: "t") }
+    @objc private func navReplay() { sendDeckCommand("replay", fallbackKey: "r") }
+    @objc private func navReloadEmbed() { sendDeckCommand("reloadEmbed") }
+    @objc private func navOpenEmbed() { sendDeckCommand("openEmbed") }
+
+    @objc private func toggleStageMode() {
+        guard let win = audienceWindow else { return }
+        stageModeActive.toggle()
+        applyWindowChromeForStageMode()
+        win.makeKeyAndOrderFront(nil)
         applyPresentationState(appIsActive: NSApp.isActive)
     }
 
@@ -427,12 +1031,14 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     }
 
     @objc private func reloadDeck() {
-        audienceWebView.reload()
+        audienceWebView?.reload()
         presenterWebView?.reload()
     }
 
     @objc private func openInBrowser() {
-        NSWorkspace.shared.open(config.targetURL)
+        if let url = config.targetURL {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     // MARK: - Native Cross-Window Sync Bridge (works for both https:// and file://)
@@ -448,15 +1054,16 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         target?.evaluateJavaScript("window.__deckSyncReceive && window.__deckSyncReceive(\(json));", completionHandler: nil)
     }
 
-    // MARK: - External Link Handoff to Default Browser (Brave / Safari)
+    // MARK: - External Link Handoff (Main Frame Only — Embedded Iframes Navigate Normally)
 
     private func isSameDeckOrigin(_ url: URL) -> Bool {
+        guard let targetURL = config.targetURL else { return true }
         if config.isLocalFile {
             return url.isFileURL
         }
-        return url.scheme == config.targetURL.scheme
-            && url.host == config.targetURL.host
-            && url.port == config.targetURL.port
+        return url.scheme == targetURL.scheme
+            && url.host == targetURL.host
+            && url.port == targetURL.port
     }
 
     func webView(
@@ -480,7 +1087,10 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
     ) {
-        if navigationAction.navigationType == .linkActivated,
+        // Only hand off main-frame external link clicks to the default browser;
+        // links inside embedded <iframe> slides (e.g. fleacircus.dev) stay inside the frame.
+        if navigationAction.targetFrame?.isMainFrame == true,
+           navigationAction.navigationType == .linkActivated,
            let url = navigationAction.request.url,
            !isSameDeckOrigin(url) {
             NSWorkspace.shared.open(url)

@@ -1,6 +1,6 @@
 # DeckStage Native macOS Presenter
 
-Tiny native macOS stage runtime (~300 lines of Swift, zero third-party dependencies) for presenting HTML slide decks without browser toolbars or the macOS menu bar.
+Tiny native macOS stage runtime (zero third-party dependencies, pure Swift + AppKit + WebKit) for presenting HTML slide decks without browser toolbars or the macOS menu bar — with a double-clickable GUI Launcher and a hover-revealed floating Stage Bar.
 
 ## Build
 
@@ -18,6 +18,16 @@ ln -sf "$(pwd)/deckstage" /usr/local/bin/deckstage
 
 ## Usage
 
+### GUI Launcher (no CLI required)
+
+Double-click `DeckStage.app` (or copy it to `~/Applications/` and launch from Spotlight):
+
+- Paste any deck URL, pick a local HTML file with **Choose File…** (or drag any `.html` file onto `DeckStage.app`), or click a recent deck.
+- Pick a display and toggle **Open Presenter Console** or **Start windowed**.
+- Press `Return` or click **Present**.
+
+### CLI
+
 ```bash
 # Single screen, zero OS bar, zero browser chrome:
 ./deckstage https://adityavkk.github.io/deckstage/kit/starter/
@@ -33,8 +43,11 @@ ln -sf "$(pwd)/deckstage" /usr/local/bin/deckstage
 ./deckstage ../kit/starter/index.html --screen 1
 ```
 
-## Shortcuts
+## Controls & Shortcuts
 
+- **Hover top-right corner** (or `Cmd + K`): reveal the floating **Stage Bar** (`←`, `→`, `Overview`, `Presenter`, `Notes`, `Theme`, and `Menu ▾`). Invisible at rest; floats cleanly even above full-bleed embedded iframes.
+- `Cmd + L`: open the Deck Launcher to switch decks, files, or displays
+- `Cmd + [` / `Cmd + ]`: previous / next slide (works even when focus is inside an embedded `<iframe>`)
 - `Arrow keys` / `Space` / Clicker: advance and step back
 - `Cmd + Shift + F`: toggle zero-chrome stage mode vs. regular window
 - `Cmd + P`: open or focus synced Presenter Console

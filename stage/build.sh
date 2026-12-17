@@ -37,6 +37,19 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>NSAllowsArbitraryLoads</key>
     <true/>
   </dict>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>HTML Slide Deck</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.html</string>
+      </array>
+    </dict>
+  </array>
 </dict>
 </plist>
 PLIST

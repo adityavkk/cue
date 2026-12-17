@@ -598,6 +598,202 @@ kbd {
   display: none;
 }
 
+/* Full-bleed embedded webpage stages (.slide.is-embed) */
+.slide.is-embed {
+  display: block;
+  padding: 0;
+  background: var(--paper);
+}
+
+.embed-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.65rem;
+  padding: 3rem;
+  text-align: center;
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+.embed-placeholder-title {
+  margin: 0;
+  font-size: clamp(1.75rem, 1.3rem + 1.5cqw, 2.75rem);
+  font-weight: var(--w-head);
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.embed-placeholder-url {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: clamp(0.95rem, 0.85rem + 0.35cqw, 1.25rem);
+  color: var(--ink-2);
+}
+
+.embed-placeholder-hint {
+  margin: 0.35rem 0 0;
+  font-size: clamp(0.92rem, 0.82rem + 0.3cqw, 1.1rem);
+  color: var(--ink-3);
+}
+
+.embed-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: transparent;
+}
+
+/* Whisper-quiet top-right Stage Menu (invisible at rest, reveals on hover or 'm') */
+.stage-menu-zone {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 40;
+  padding: 0.65rem 0.85rem 1.75rem 2.75rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35rem;
+  opacity: 0;
+  transition: opacity 160ms var(--ease);
+}
+
+.stage-menu-zone:hover,
+.stage-menu-zone:focus-within,
+.stage-menu-zone.is-open {
+  opacity: 1;
+}
+
+.stage-menu-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.22rem 0.35rem;
+  background: var(--paper);
+  border: var(--hair);
+}
+
+.sm-btn {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.84rem;
+  line-height: 1.2;
+  padding: 0.28rem 0.5rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 140ms var(--ease), background-color 140ms var(--ease);
+}
+
+.sm-btn:hover,
+.sm-btn:focus-visible,
+.sm-btn[aria-expanded='true'] {
+  color: var(--signal);
+  background: var(--paper-2);
+}
+
+.sm-btn:focus-visible {
+  outline: 1.5px solid var(--signal);
+  outline-offset: -1.5px;
+}
+
+.sm-btn[hidden] {
+  display: none;
+}
+
+.sm-sep {
+  width: 1px;
+  height: 1rem;
+  background: var(--rule);
+  margin: 0 0.15rem;
+}
+
+.sm-sep[hidden] {
+  display: none;
+}
+
+.stage-menu-panel {
+  min-width: 14.5rem;
+  background: var(--paper);
+  border: var(--hair);
+  padding: 0.3rem 0;
+}
+
+.stage-menu-panel[hidden] {
+  display: none;
+}
+
+.sm-head {
+  margin: 0;
+  padding: 0.35rem 0.8rem 0.45rem;
+  border-bottom: var(--hair);
+  font-size: 0.82rem;
+  color: var(--ink-3);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.sm-head strong {
+  color: var(--ink);
+  font-weight: var(--w-strong);
+}
+
+.sm-item {
+  appearance: none;
+  border: 0;
+  background: none;
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 0.44rem 0.8rem;
+  font: inherit;
+  font-size: 0.88rem;
+  line-height: 1.25;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: color 140ms var(--ease), background-color 140ms var(--ease);
+}
+
+.sm-item:hover,
+.sm-item:focus-visible {
+  color: var(--signal);
+  background: var(--paper-2);
+  outline: none;
+}
+
+.sm-item[hidden] {
+  display: none;
+}
+
+.sm-divider {
+  border: 0;
+  border-top: var(--hair);
+  margin: 0.25rem 0;
+}
+
+.sm-divider[hidden] {
+  display: none;
+}
+
+.is-native-stage .stage-menu-zone,
+.is-presenter .stage-menu-zone {
+  display: none !important;
+}
+
+.is-presenter .embed-stage {
+  display: none !important;
+}
+
 /* Presenter notes drawer (s) */
 .notes-drawer {
   position: fixed;
@@ -891,6 +1087,7 @@ kbd {
   .notes-drawer,
   .overview,
   .fs-trigger,
+  .stage-menu-zone,
   .pr-shell {
     display: none !important;
   }
@@ -935,7 +1132,8 @@ kbd {
   .x4 {
     display: none !important;
   }
-  .vid-stage {
+  .vid-stage,
+  .embed-stage {
     display: none !important;
   }
   .vid-print-poster {
