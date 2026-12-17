@@ -1,0 +1,14 @@
+---
+export interface Props {
+  right?: string
+}
+const { right } = Astro.props
+---
+<footer class="slide-footnotes" aria-label="Slide footnotes">
+  <div class="slide-footnotes-slot"><slot /></div>
+  {right && (
+    <div class="slide-footnotes-slot slide-footnotes-slot--right">
+      <p>{right}</p>
+    </div>
+  )}
+</footer>

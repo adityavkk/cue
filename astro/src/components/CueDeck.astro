@@ -1,0 +1,52 @@
+---
+import DeckLayout from '../layouts/DeckLayout.astro'
+import Slide from './Slide.astro'
+import type { DeckConfig } from '../deck.config'
+
+export interface SlideModule {
+  default: any
+  frontmatter?: Record<string, any>
+}
+
+export interface Props {
+  config: DeckConfig
+  slides: SlideModule[]
+}
+
+const { config, slides } = Astro.props
+---
+
+<DeckLayout
+  title={config.title}
+  description={config.description}
+  deckId={config.deckId}
+  theme={config.theme}
+  chapterBar={config.chapterBar}
+>
+  {slides.map((mod, idx) => {
+    const Content = mod.default
+    const fm = mod.frontmatter || {}
+    return (
+      <Slide
+        active={idx === 0}
+        title={fm.title}
+        kind={fm.kind}
+        chapter={fm.chapter}
+        part={fm.part}
+        notes={fm.notes}
+        steps={fm.steps}
+        appendix={fm.appendix}
+        hideProgress={fm.hideProgress}
+        id={fm.id}
+        embedUrl={fm.embedUrl}
+        embedTitle={fm.embedTitle}
+        embedHint={fm.embedHint}
+        lead={fm.lead}
+        subtitle={fm.subtitle}
+        meta={fm.meta}
+      >
+        {fm.kind !== 'embed' && <Content />}
+      </Slide>
+    )
+  })}
+</DeckLayout>

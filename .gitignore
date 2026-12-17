@@ -5,4 +5,7 @@ stage/DeckStage.app/
 stage/deckstage
 .DS_Store
 .tmp/
-node_modules/
+**/node_modules/
+astro/dist/
+astro/.astro/
+astro/public/cue/

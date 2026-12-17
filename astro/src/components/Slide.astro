@@ -1,0 +1,117 @@
+---
+export interface Props {
+  title?: string
+  kind?: 'wide' | 'split' | 'title' | 'break' | 'embed'
+  chapter?: string
+  part?: string
+  notes?: string
+  steps?: number
+  appendix?: boolean
+  hideProgress?: boolean
+  active?: boolean
+  id?: string
+  embedUrl?: string
+  embedTitle?: string
+  embedHint?: string
+  lead?: string
+  subtitle?: string
+  meta?: string
+}
+
+const {
+  title = '',
+  kind = 'wide',
+  chapter,
+  part,
+  notes,
+  steps = 0,
+  appendix = false,
+  hideProgress = kind === 'title' || kind === 'embed',
+  active = false,
+  id,
+  embedUrl,
+  embedTitle,
+  embedHint = 'Interactive embedded webpage',
+  lead,
+  subtitle,
+  meta,
+} = Astro.props
+
+const isEmbed = kind === 'embed'
+const isSplit = kind === 'split'
+const isWide = !isSplit && !isEmbed
+const slideClasses = [
+  'slide',
+  isWide ? 'is-wide' : '',
+  isEmbed ? 'is-embed' : '',
+  active ? 'is-active' : '',
+]
+  .filter(Boolean)
+  .join(' ')
+
+const stepList = Array.from({ length: Math.max(0, steps) }, (_, i) => i + 1)
+---
+
+<section
+  class={slideClasses}
+  data-id={id}
+  data-chapter={chapter}
+  data-part={part}
+  data-title={title}
+  data-notes={notes}
+  data-hide-progress={hideProgress ? '' : undefined}
+  data-appendix={appendix ? '' : undefined}
+>
+  {isEmbed ? (
+    <>
+      <div class="embed-placeholder" aria-hidden="true">
+        <p class="embed-placeholder-title">{embedTitle || title || 'Live Embed'}</p>
+        {embedUrl && <p class="embed-placeholder-url">{embedUrl}</p>}
+        <p class="embed-placeholder-hint">{embedHint}</p>
+      </div>
+      <iframe
+        class="embed-stage"
+        data-src={embedUrl}
+        title={embedTitle || title || 'Embedded webpage'}
+        allow="fullscreen; clipboard-write"
+      />
+    </>
+  ) : isSplit ? (
+    <>
+      {stepList.map((n) => (
+        <span class={`fragment f${n}`} />
+      ))}
+      <slot />
+    </>
+  ) : kind === 'title' ? (
+    <div class="z-main">
+      {stepList.map((n) => (
+        <span class={`fragment f${n}`} />
+      ))}
+      {title && <h1>{title}</h1>}
+      {subtitle && <p class="dek">{subtitle}</p>}
+      <slot />
+      {meta && (
+        <>
+          <hr class="title-rule" />
+          <p class="title-meta">{meta}</p>
+        </>
+      )}
+    </div>
+  ) : kind === 'break' ? (
+    <div class="z-main s0">
+      {lead && <p class="ch-lead a-rise" style="--d:0.05s">{lead}</p>}
+      {title && <h2 class="ch-head a-rise" style="--d:0.15s">{title}</h2>}
+      <hr class="ch-rule is-steel a-fade" style="--d:0.35s" />
+      {subtitle && <p class="ch-sub a-rise" style="--d:0.45s">{subtitle}</p>}
+      <slot />
+    </div>
+  ) : (
+    <div class="z-main s0">
+      {stepList.map((n) => (
+        <span class={`fragment f${n}`} />
+      ))}
+      <slot />
+    </div>
+  )}
+</section>

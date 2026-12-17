@@ -1,0 +1,7 @@
+---
+export interface Props {
+  n: number
+}
+const { n } = Astro.props
+---
+<div class={`step-block st s${n}`}><slot /></div>

@@ -1,0 +1,16 @@
+---
+export interface Props {
+  role: 'system' | 'user' | 'assistant'
+  model?: string
+  speaker?: string
+}
+const { role, model, speaker } = Astro.props
+const label = speaker || role.charAt(0).toUpperCase() + role.slice(1)
+---
+<div class={`conv-msg conv-msg--${role}`}>
+  <div class="conv-role">
+    <span>{label}</span>
+    {model && <span class="conv-model">{model}</span>}
+  </div>
+  <div class="conv-body"><slot /></div>
+</div>

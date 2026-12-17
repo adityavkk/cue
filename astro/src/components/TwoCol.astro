@@ -1,0 +1,7 @@
+---
+export interface Props {
+  research?: boolean
+}
+const { research = false } = Astro.props
+---
+<div class={research ? 'research-grid' : 'two-col'}><slot /></div>

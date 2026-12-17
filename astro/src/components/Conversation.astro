@@ -1,0 +1,7 @@
+---
+export interface Props {
+  label?: string
+}
+const { label = 'Conversation transcript' } = Astro.props
+---
+<div class="conv" aria-label={label}><slot /></div>

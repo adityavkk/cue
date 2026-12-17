@@ -1,0 +1,7 @@
+---
+export interface Props {
+  id: string
+}
+const { id } = Astro.props
+---
+<li class="ref-item" id={id}><slot /></li>

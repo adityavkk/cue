@@ -1,0 +1,12 @@
+---
+import CueDeck from '../components/CueDeck.astro'
+import type { SlideModule } from '../components/CueDeck.astro'
+import { deckConfig } from '../deck.config'
+
+const slideModules = import.meta.glob<SlideModule>('../slides/*.mdx', { eager: true })
+const slides = Object.entries(slideModules)
+  .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+  .map(([, mod]) => mod)
+---
+
+<CueDeck config={deckConfig} slides={slides} />

@@ -1,0 +1,27 @@
+---
+kind: split
+title: Plain Markdown in, Longhand HTML out
+chapter: Authoring
+part: Workflow
+notes: Each slide lives in its own .mdx file under src/slides/. Standard Markdown lists, headings, code blocks, and math render straight into Cue's Longhand design grammar.
+---
+
+import Main from '@cue/Main.astro'
+import Margin from '@cue/Margin.astro'
+
+<Main>
+
+## Plain Markdown in, Longhand HTML out
+
+- One `.mdx` file per slide—reorder by filename, edit cleanly in Git or with an AI agent.
+- Zero React, Vue, or hydration runtime shipped to the finished presentation.
+- `npm run build` outputs a portable `dist/index.html` that opens via `file://` in `Cue.app` or deploys anywhere.
+- Every HTML presenter tool works in both Chrome/Safari and native `Cue.app`.
+
+</Main>
+
+<Margin>
+
+**Three clean layers.** Astro handles authoring ergonomics (`dev` HMR, MDX, Shiki, KaTeX). `kit/deck.js` handles all browser presenter tools. `Cue.app` owns the macOS stage.
+
+</Margin>

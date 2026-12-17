@@ -1,0 +1,111 @@
+/* Longhand Markdown, Shiki dual-theme code, KaTeX math, and Astro layout helpers */
+
+/* Shiki dual-theme switching (light-dark sync with Cue's data-theme='dark') */
+.slide pre.astro-code {
+  margin: clamp(0.6rem, 1.4cqh, 1rem) 0;
+  padding: clamp(0.75rem, 1.5cqh, 1.05rem) clamp(0.95rem, 1.8cqw, 1.3rem);
+  border: var(--hair);
+  border-radius: 4px;
+  background: var(--paper-2) !important;
+  font-family: var(--font-mono);
+  font-size: clamp(0.84rem, 0.72rem + 0.34cqw, 1.04rem);
+  line-height: 1.52;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.slide pre.astro-code code {
+  font-family: inherit;
+  font-size: inherit;
+  background: transparent;
+  padding: 0;
+  border: 0;
+}
+
+:root[data-theme='dark'] .slide pre.astro-code,
+:root[data-theme='dark'] .slide pre.astro-code span {
+  color: var(--shiki-dark) !important;
+  background-color: transparent !important;
+}
+
+/* Clean Markdown list rhythm inside MDX slides */
+.slide .z-main > ul:not([class]),
+.slide .col-body > ul:not([class]),
+.slide .step-block > ul:not([class]) {
+  list-style: none;
+  margin: clamp(0.5rem, 1.2cqh, 0.9rem) 0 0;
+  padding: 0;
+}
+
+.slide .z-main > ul:not([class]) > li,
+.slide .col-body > ul:not([class]) > li,
+.slide .step-block > ul:not([class]) > li {
+  padding: clamp(0.5rem, 1.15cqh, 0.85rem) 0;
+  border-top: var(--hair);
+  font-size: clamp(1.06rem, 0.86rem + 0.56cqw, 1.42rem);
+  line-height: 1.44;
+  color: var(--ink);
+}
+
+.slide .z-main > ul:not([class]) > li:first-child,
+.slide .col-body > ul:not([class]) > li:first-child,
+.slide .step-block > ul:not([class]) > li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.slide .z-main > p + p,
+.slide .z-margin > p + p {
+  margin-top: 0.75rem;
+}
+
+.slide blockquote {
+  margin: 0.9rem 0;
+  padding: 0.55rem 0 0.55rem 1.1rem;
+  border-left: 2.5px solid var(--data-2);
+  color: var(--ink-2);
+  font-style: italic;
+}
+
+.slide blockquote p {
+  margin: 0;
+}
+
+/* Research grid & figure framing */
+.research-grid {
+  margin-top: clamp(0.6rem, 1.6cqh, 1.15rem);
+  display: grid;
+  grid-template-columns: minmax(0, 54fr) minmax(0, 46fr);
+  gap: clamp(1.5rem, 3.2cqw, 3rem);
+  align-items: start;
+}
+
+.research-fig {
+  margin: 0;
+}
+
+.research-fig figcaption {
+  margin-top: 0.45rem;
+  font-size: clamp(0.78rem, 0.68rem + 0.22cqw, 0.9rem);
+  line-height: 1.4;
+  color: var(--ink-3);
+}
+
+/* KaTeX equation polish (auto-scaled on overflow by Cue's fitDisplayMath) */
+.slide .katex-display {
+  padding: 0.6rem 0.9rem;
+  border-top: var(--hair);
+  border-bottom: var(--hair);
+  background: var(--fig-surface);
+}
+
+.slide .katex {
+  font-size: 1.06em;
+  color: var(--ink);
+}
+
+@container stage (max-width: 900px) {
+  .research-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

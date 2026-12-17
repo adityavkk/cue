@@ -1,0 +1,41 @@
+---
+kind: wide
+title: Offline KaTeX math, zoomable figures, and traces
+chapter: Research
+part: Research
+notes: Equations compile to offline HTML/MathML with zero CDN requests, and Cue auto-scales wide equations cleanly. Click the chart to FLIP-zoom it, or click the footnote citation to jump to Appendix References.
+---
+
+import TwoCol from '@cue/TwoCol.astro'
+import Figure from '@cue/Figure.astro'
+import Conversation from '@cue/Conversation.astro'
+import Msg from '@cue/Msg.astro'
+import Footnotes from '@cue/Footnotes.astro'
+import Cite from '@cue/Cite.astro'
+
+## Offline KaTeX math, zoomable figures, and traces<sup class="fn-ref">1</sup>
+
+$$
+\Delta_{\text{proj}}(W, H) = \max_{p \in \mathcal{S}} \left\| \Pi_{\text{stage}}(p) - \Pi_{\text{preview}}(p) \right\|_2 \le 2\text{ px}
+$$
+
+<TwoCol research>
+  <Figure
+    src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 340'%3E%3Crect width='640' height='340' fill='%23f4f9f6'/%3E%3Cg stroke='%23c8d6ce' stroke-width='1'%3E%3Cline x1='74' y1='52' x2='604' y2='52'/%3E%3Cline x1='74' y1='116' x2='604' y2='116'/%3E%3Cline x1='74' y1='180' x2='604' y2='180'/%3E%3Cline x1='74' y1='244' x2='604' y2='244'/%3E%3Cline x1='74' y1='286' x2='604' y2='286' stroke='%23111d16' stroke-width='1.5'/%3E%3Cline x1='74' y1='42' x2='74' y2='286' stroke='%23111d16' stroke-width='1.5'/%3E%3C/g%3E%3Ctext x='74' y='28' font-family='Georgia,serif' font-size='16' font-weight='600' fill='%23111d16'%3EPointer drift across output displays (px)%3C/text%3E%3Cpolyline fill='none' stroke='%23b5241e' stroke-width='2.5' stroke-dasharray='6 5' points='96,226 236,174 390,112 564,66'/%3E%3Cpolyline fill='none' stroke='%231f5a78' stroke-width='3' points='96,278 236,276 390,275 564,274'/%3E%3Cg fill='%23b5241e'%3E%3Ccircle cx='96' cy='226' r='4.5'/%3E%3Ccircle cx='236' cy='174' r='4.5'/%3E%3Ccircle cx='390' cy='112' r='4.5'/%3E%3Ccircle cx='564' cy='66' r='4.5'/%3E%3C/g%3E%3Cg fill='%231f5a78'%3E%3Ccircle cx='96' cy='278' r='4.5'/%3E%3Ccircle cx='236' cy='276' r='4.5'/%3E%3Ccircle cx='390' cy='275' r='4.5'/%3E%3Ccircle cx='564' cy='274' r='4.5'/%3E%3C/g%3E%3Cg font-family='monospace' font-size='12' fill='%233d4e44'%3E%3Ctext x='64' y='290' text-anchor='end'%3E0%3C/text%3E%3Ctext x='64' y='184' text-anchor='end'%3E24%3C/text%3E%3Ctext x='64' y='56' text-anchor='end'%3E48%3C/text%3E%3Ctext x='96' y='308' text-anchor='middle'%3E720p%3C/text%3E%3Ctext x='236' y='308' text-anchor='middle'%3E900p%3C/text%3E%3Ctext x='390' y='308' text-anchor='middle'%3E1080p%3C/text%3E%3Ctext x='564' y='308' text-anchor='middle'%3E1440p%3C/text%3E%3C/g%3E%3Ctext x='155' y='96' font-family='Georgia,serif' font-size='13' fill='%23b5241e'%3EUnconstrained preview%3C/text%3E%3Ctext x='360' y='260' font-family='Georgia,serif' font-size='13' font-weight='600' fill='%231f5a78'%3EGeometry-locked (%E2%89%A4 2 px)%3C/text%3E%3C/svg%3E"
+    alt="Pointer drift comparison across 720p to 1440p displays"
+    caption="Click the chart to zoom full-screen (synced across Presenter Console and Audience Stage)."
+  />
+
+  <Conversation label="Live talk authoring session">
+    <Msg role="user" speaker="Author">
+      Turn slide 4 into an equation, chart, and footnote linking to the appendix.
+    </Msg>
+    <Msg role="assistant" model="cue-mcp">
+      Updated <code>04-math-and-research.mdx</code>, ran <code>astro build</code>, and verified 0 overflow issues with <code>cue check</code>.
+    </Msg>
+  </Conversation>
+</TwoCol>
+
+<Footnotes right="Press d for the draw sidebar · Shift+C for 2x PNG">
+  <p><sup class="fn-ref">1</sup> Research-talk primitives and Astro MDX authoring workflow inspired by <Cite id="ref-colloquium">Lambert (2026)</Cite>.</p>
+</Footnotes>

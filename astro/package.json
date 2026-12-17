@@ -1,0 +1,22 @@
+{
+  "name": "cue-astro",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Astro + MDX slideshow creator powered by Cue Longhand runtime.",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "node ../mcp/bin/cue-check.mjs dist/index.html",
+    "present": "../stage/cue dist/index.html",
+    "new": "node scripts/create-deck.mjs"
+  },
+  "dependencies": {
+    "@astrojs/mdx": "^4.3.0",
+    "astro": "^5.10.0",
+    "katex": "^0.16.22",
+    "rehype-katex": "^7.0.1",
+    "remark-math": "^6.0.0"
+  }
+}

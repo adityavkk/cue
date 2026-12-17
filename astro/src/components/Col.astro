@@ -1,0 +1,12 @@
+---
+export interface Props {
+  title?: string
+  step?: number
+}
+const { title, step } = Astro.props
+const cls = step && step > 0 ? `col-body st s${step}` : 'col-body s0'
+---
+<div class={cls}>
+  {title && <h3 class="col-head">{title}</h3>}
+  <slot />
+</div>

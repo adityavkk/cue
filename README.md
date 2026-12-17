@@ -8,13 +8,13 @@
 <h1 align="center">Cue</h1>
 
 <p align="center">
-  <strong>Pure HTML slides. A native macOS stage.</strong><br>
-  Zero-dependency presentation runtime, floating live-annotation tools, native Swift presenter, and an MCP server for AI agents.
+  <strong>Write in MDX or HTML. Present on a native macOS stage.</strong><br>
+  Astro + MDX slideshow creator, zero-dependency HTML presenter runtime, native Swift stage app, and an MCP server for AI agents.
 </p>
 
 <p align="center">
   <a href="https://adityavkk.github.io/cue/kit/starter/">Live Demo</a> ·
-  <a href="https://adityavkk.github.io/cue/">Hub</a> ·
+  <a href="astro/README.md">Astro Creator</a> ·
   <a href="https://adityavkk.github.io/cue/references/decks/diagrams/">Diagram Reference</a> ·
   <a href="docs/DESIGN.md">Design System</a> ·
   <a href="mcp/README.md">MCP Server</a>
@@ -30,9 +30,9 @@
 
 ## Why Cue
 
-- **Plain HTML, zero build step.** Slides are ordinary static HTML and CSS files—easy to version in Git, open directly in any browser, or edit alongside an AI coding agent.
-- **Native macOS stage (`Cue.app`).** A tiny Swift `WKWebView` presenter with zero third-party dependencies: hides the menu bar and Dock, prevents sleep, recovers HDMI hot-plugs, and overlays laser/ink over any Mac app with **zero OS permissions**.
-- **Built for live technical & research talks.** Subtle floating draw sidebar (laser, pen, highlighter, shapes, stroke eraser), geometry-locked Presenter Console, click-to-zoom figures, framed live webpage embeds, and 16:9 PDF export.
+- **Author in Astro + MDX—or plain HTML.** Write slides in Markdown/MDX (`cue new my-talk`) with build-time Shiki code highlighting and offline KaTeX math, or edit single-file HTML directly. Both output pure static HTML with zero client framework JS.
+- **Full presenter suite in any browser.** Every HTML deck ships with the synced Presenter Console (`w`), floating draw sidebar (laser, pen, highlighter, shapes, stroke eraser), spotlight, framed live embeds, click-to-zoom figures, and 16:9 PDF print.
+- **Native macOS stage for *any* HTML file (`Cue.app`).** A tiny zero-dependency Swift `WKWebView` presenter that opens Cue decks—or any HTML file/URL—without browser bars, hides the menu bar and Dock, prevents sleep, recovers HDMI hot-plugs, and overlays native ink over any Mac app with **zero OS permissions**.
 
 ---
 
@@ -53,13 +53,18 @@ cp -R Cue.app ~/Applications/Cue.app
 ln -sf "$(pwd)/cue" ~/.local/bin/cue
 ```
 
-### 3. Present or audit
+### 3. Create, audit, and present
 
 ```bash
-cue kit/starter/index.html              # Single screen, zero chrome
-cue kit/starter/index.html --presenter  # Projector stage + synced laptop console
-cue https://adityavkk.github.io/cue/kit/starter/
-cue check kit/starter/index.html        # Audit overflow, fonts, images & console errors
+# Scaffold a new Astro + MDX slideshow anywhere:
+cue new my-talk && cd my-talk && npm install
+npm run dev                             # Live MDX reload while authoring
+npm run build                           # Pure static HTML -> dist/index.html
+
+# Present or audit any HTML deck (Astro build, static HTML, or URL):
+cue dist/index.html                     # Single screen, zero chrome
+cue dist/index.html --presenter         # Projector stage + synced laptop console
+cue check dist/index.html               # Audit overflow, fonts, images & console errors
 ```
 
 Or double-click **`Cue.app`** to open the Deck Launcher.
@@ -146,6 +151,7 @@ See [`mcp/README.md`](mcp/README.md) for all tools and client snippets.
 
 | Folder | Contents |
 |---|---|
+| [`astro/`](astro/) | Astro + MDX slideshow creator (`cue new`) with Longhand components, Shiki code highlighting, and offline KaTeX math |
 | [`kit/`](kit/) | Static Longhand slide runtime (`deck.js`, `deck.css`, `tokens.css`), self-hosted fonts, and the runnable [`starter/`](kit/starter/) deck |
 | [`stage/`](stage/) | Native macOS Swift `WKWebView` presenter (`Cue.app`) and `cue` CLI |
 | [`mcp/`](mcp/) | Zero-dependency MCP server (`cue-mcp`) and standalone headless auditor (`cue check`) |

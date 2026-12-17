@@ -105,6 +105,10 @@ if [ "${1:-}" = "mcp" ]; then
   shift
   exec node "$DIR/../mcp/bin/cue-mcp.mjs" "$@"
 fi
+if [ "${1:-}" = "new" ]; then
+  shift
+  exec node "$DIR/../astro/scripts/create-deck.mjs" "$@"
+fi
 exec "$DIR/Cue.app/Contents/MacOS/Cue" "$@"
 SH
 chmod +x "$DIR/cue"

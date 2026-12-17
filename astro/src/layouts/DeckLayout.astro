@@ -1,0 +1,46 @@
+---
+import '../styles/astro-slides.css'
+
+export interface Props {
+  title: string
+  description?: string
+  deckId?: string
+  theme?: 'light' | 'dark'
+  chapterBar?: boolean
+}
+
+const {
+  title,
+  description = 'HTML slide deck powered by Cue.',
+  deckId = 'cue-astro',
+  theme = 'light',
+  chapterBar = false,
+} = Astro.props
+---
+
+<!doctype html>
+<html lang="en" data-theme={theme}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" type="image/svg+xml" href="./cue/favicon.svg" />
+    <link rel="stylesheet" href="./cue/tokens.css" />
+    <link rel="stylesheet" href="./cue/deck.css" />
+    <link rel="stylesheet" href="./cue/diagrams.css" />
+    <link rel="stylesheet" href="./cue/katex/katex.min.css" />
+  </head>
+  <body>
+    <main
+      class="deck"
+      id="deck"
+      data-deck-id={deckId}
+      data-chapter-bar={chapterBar ? '' : undefined}
+      aria-live="polite"
+    >
+      <slot />
+    </main>
+    <script src="./cue/deck.js" defer></script>
+  </body>
+</html>

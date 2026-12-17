@@ -1,0 +1,46 @@
+---
+kind: wide
+title: Build-time Shiki code and causal click steps
+chapter: Authoring
+part: Code & Steps
+steps: 1
+notes: Code blocks are syntax-highlighted at build time with dual light/dark themes. Click once to reveal the right column via <Col step={1}>.
+---
+
+import TwoCol from '@cue/TwoCol.astro'
+import Col from '@cue/Col.astro'
+
+## Build-time Shiki code and causal click steps
+
+<TwoCol>
+  <Col title="Write a slide in MDX">
+
+```mdx
+---
+title: Latency budget
+steps: 1
+---
+import Step from '@cue/Step.astro'
+
+## Keep p99 under 40 ms
+
+<Step n={1}>
+  Async checks cut p99 latency by 3.8x.
+</Step>
+```
+
+  </Col>
+  <Col title="Build, audit, present" step={1}>
+
+```bash
+cue new my-talk
+cd my-talk && npm install
+
+npm run dev        # Live MDX reload
+npm run build      # Pure static dist/index.html
+cue check dist/index.html
+cue dist/index.html --presenter
+```
+
+  </Col>
+</TwoCol>

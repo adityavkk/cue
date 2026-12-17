@@ -1,0 +1,7 @@
+---
+export interface Props {
+  id: string
+}
+const { id } = Astro.props
+---
+<a class="cite-link" href={`#${id}`}><slot /></a>
