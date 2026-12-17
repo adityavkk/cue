@@ -1,0 +1,6 @@
+# Built binaries and macOS artifacts
+stage/DeckStage.app/
+stage/deckstage
+.DS_Store
+.tmp/
+node_modules/

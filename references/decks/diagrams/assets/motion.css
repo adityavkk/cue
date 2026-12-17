@@ -1,0 +1,78 @@
+/* motion.css: when the primitives in dg.css are allowed to play.
+
+   1. Entry (.s0 and kf() tracks) plays once when a slide becomes active by
+      moving forward onto it. Arriving backwards, deep-linking to a later
+      step, ?still, print and reduced motion all get .is-settled or no
+      animation, so they show the base styles: the final frame.
+   2. Click steps: an empty <g class="fragment fN"> marker comes first; a later
+      sibling <g class="st sN"> is hidden while its marker is pending. The
+      engine marks only the step just revealed as .is-live, and only that
+      step animates. A click mid-animation drops .is-live from the earlier
+      step, which jumps it to its final frame.
+   3. .dN dims context once step N has landed. */
+
+.slide.is-active:not(.is-settled) .s0 .a-fade { animation: dg-fade var(--t, 0.5s) ease var(--d, 0s) both; }
+.slide.is-active:not(.is-settled) .s0 .a-rise { animation: dg-rise var(--t, 0.6s) cubic-bezier(.2, .7, .2, 1) var(--d, 0s) both; }
+.slide.is-active:not(.is-settled) .s0 .a-pop  { animation: dg-pop  var(--t, 0.45s) cubic-bezier(.2, .7, .2, 1) var(--d, 0s) both; }
+.slide.is-active:not(.is-settled) .s0 .a-draw { animation: dg-draw var(--t, 0.5s) cubic-bezier(.4, 0, .2, 1) var(--d, 0s) both; }
+.slide.is-active:not(.is-settled) .s0 .a-grow { animation: dg-grow var(--t, 0.7s) cubic-bezier(.2, .7, .2, 1) var(--d, 0s) both; }
+/* a-custom: a figure's own keyframes, named in --an (and eased by --ease). */
+.slide.is-active:not(.is-settled) .s0 .a-custom { animation: var(--an) var(--t, 0.5s) var(--ease, cubic-bezier(.2, .7, .2, 1)) var(--d, 0s) both; }
+
+/* Hidden while pending (only once the engine runs: no-JS shows everything). */
+.js .f1.is-pending ~ .s1, .js .f2.is-pending ~ .s2, .js .f3.is-pending ~ .s3,
+.js .f4.is-pending ~ .s4, .js .f5.is-pending ~ .s5, .js .f6.is-pending ~ .s6,
+.js .f7.is-pending ~ .s7, .js .f8.is-pending ~ .s8 { opacity: 0; visibility: hidden; }
+
+/* The step just revealed plays its own way in. */
+.slide.is-active .f1.is-live ~ .s1 :is(.a-fade, .a-rise, .a-pop, .a-draw, .a-grow, .a-custom),
+.slide.is-active .f2.is-live ~ .s2 :is(.a-fade, .a-rise, .a-pop, .a-draw, .a-grow, .a-custom),
+.slide.is-active .f3.is-live ~ .s3 :is(.a-fade, .a-rise, .a-pop, .a-draw, .a-grow, .a-custom),
+.slide.is-active .f4.is-live ~ .s4 :is(.a-fade, .a-rise, .a-pop, .a-draw, .a-grow, .a-custom),
+.slide.is-active .f5.is-live ~ .s5 :is(.a-fade, .a-rise, .a-pop, .a-draw, .a-grow, .a-custom),
+.slide.is-active .f6.is-live ~ .s6 :is(.a-fade, .a-rise, .a-pop, .a-draw, .a-grow, .a-custom),
+.slide.is-active .f7.is-live ~ .s7 :is(.a-fade, .a-rise, .a-pop, .a-draw, .a-grow, .a-custom),
+.slide.is-active .f8.is-live ~ .s8 :is(.a-fade, .a-rise, .a-pop, .a-draw, .a-grow, .a-custom) {
+  animation-duration: var(--t, 0.45s);
+  animation-delay: var(--d, 0s);
+  animation-fill-mode: both;
+  animation-timing-function: cubic-bezier(.2, .7, .2, 1);
+}
+.slide.is-active .fragment.is-live ~ .st .a-fade { animation-name: dg-fade; }
+.slide.is-active .fragment.is-live ~ .st .a-rise { animation-name: dg-rise; }
+.slide.is-active .fragment.is-live ~ .st .a-pop  { animation-name: dg-pop; }
+.slide.is-active .fragment.is-live ~ .st .a-draw { animation-name: dg-draw; animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
+.slide.is-active .fragment.is-live ~ .st .a-grow { animation-name: dg-grow; }
+.slide.is-active .fragment.is-live ~ .st .a-custom { animation-name: var(--an); animation-timing-function: var(--ease, cubic-bezier(.2, .7, .2, 1)); }
+/* Steps that are not live never animate, even if a later marker is live. */
+.slide.is-active .f1:not(.is-live) ~ .s1 *, .slide.is-active .f2:not(.is-live) ~ .s2 *,
+.slide.is-active .f3:not(.is-live) ~ .s3 *, .slide.is-active .f4:not(.is-live) ~ .s4 *,
+.slide.is-active .f5:not(.is-live) ~ .s5 *, .slide.is-active .f6:not(.is-live) ~ .s6 *,
+.slide.is-active .f7:not(.is-live) ~ .s7 *, .slide.is-active .f8:not(.is-live) ~ .s8 * { animation: none; }
+
+/* Context that changes when step N lands. Base styles are the final frame,
+   so .dN is dimmed and .xN hidden by default; while step N is still pending
+   (engine running) they show their earlier state. */
+.d1, .d2, .d3, .d4 { opacity: 0.32; transition: opacity 0.4s ease; }
+.js .f1.is-pending ~ .d1, .js .f2.is-pending ~ .d2,
+.js .f3.is-pending ~ .d3, .js .f4.is-pending ~ .d4 { opacity: 1; }
+.x1, .x2, .x3, .x4, .x5, .x6 { display: none; }
+.js .f1.is-pending ~ .x1, .js .f2.is-pending ~ .x2, .js .f3.is-pending ~ .x3,
+.js .f4.is-pending ~ .x4, .js .f5.is-pending ~ .x5, .js .f6.is-pending ~ .x6 { display: inline; }
+
+/* Context that waits for step N: .uN looks muted while step N is pending and
+   comes up (after --ud) when it lands. Its base style is the lit final frame. */
+.u1, .u2, .u3, .u4, .u5 { transition: opacity 0.5s ease var(--ud, 0s); }
+.js .f1.is-pending ~ .u1, .js .f2.is-pending ~ .u2, .js .f3.is-pending ~ .u3,
+.js .f4.is-pending ~ .u4, .js .f5.is-pending ~ .u5 { opacity: 0.38; transition-delay: 0s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .deck *, .deck *::before, .deck *::after { animation: none !important; }
+  .js .st { transition: opacity 0.2s ease, visibility 0.2s; }
+}
+@media print {
+  .deck * { animation: none !important; transition: none !important; }
+  .st { opacity: 1 !important; visibility: visible !important; }
+  .x1, .x2, .x3, .x4, .x5, .x6 { display: none !important; }
+  .d1, .d2, .d3, .d4 { opacity: 0.32 !important; }
+}

@@ -1,0 +1,101 @@
+/* Longhand (Monograph Spread) tokens and self-hosted fonts.
+   OKLCH h 159 mineral-stone paper, iron-pine ink, botanical spruce for operables, fjord steel for figures, fault red for faults. */
+
+@font-face {
+  font-family: 'Piazzolla';
+  src: url('./fonts/piazzolla-roman.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  size-adjust: 106%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Piazzolla';
+  src: url('./fonts/piazzolla-italic.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: italic;
+  size-adjust: 106%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Piazzolla fallback';
+  src: local('Georgia');
+  font-style: normal;
+  size-adjust: 97.73%;
+  ascent-override: 120.4%;
+  descent-override: 33.62%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Piazzolla fallback';
+  src: local('Georgia Italic'), local('Georgia-Italic');
+  font-style: italic;
+  size-adjust: 91.64%;
+  ascent-override: 128.4%;
+  descent-override: 35.86%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Go Mono';
+  src: url('./fonts/go-mono.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Go Mono';
+  src: url('./fonts/go-mono-italic.woff2') format('woff2');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --paper: light-dark(#f4f9f6, #0e1310);
+  --paper-2: light-dark(#e8f0eb, #151c18);
+  --paper-3: light-dark(#dae5de, #1f2923);
+  --ink: light-dark(#111d16, #e2ece6);
+  --ink-2: light-dark(#3d4e44, #b2c2b8);
+  --ink-3: light-dark(#57695f, #8ea196);
+  --rule: light-dark(#c8d6ce, #2c3831);
+  --rule-strong: light-dark(#111d16, #e2ece6);
+  --signal: light-dark(#186138, #6ec993);
+  --alert: light-dark(#b5241e, #f2857b);
+  --data-2: light-dark(#1f5a78, #74bbd9);
+  --data-3: light-dark(#865313, #dfb770);
+  --data-4: light-dark(#434982, #a8b2eb);
+  --data-5: light-dark(#5c611a, #bfc472);
+  --placeholder: light-dark(#7a5212, #dfb770);
+
+  /* Figure scale: fjord steel mixed into paper; spruce stays strictly on operables, never inside figures. */
+  --fig-accent-70: color-mix(in oklab, var(--data-2) 70%, var(--paper));
+  --fig-accent-45: color-mix(in oklab, var(--data-2) 45%, var(--paper));
+  --fig-tint: color-mix(in oklab, var(--data-2) 10%, var(--paper));
+  --fig-surface: color-mix(in oklab, var(--data-2) 4%, var(--paper));
+  --fig-alert-tint: color-mix(in oklab, var(--alert) 9%, var(--paper));
+  --fig-dim: 0.4;
+  --selection: light-dark(rgba(24, 97, 56, 0.16), rgba(110, 201, 147, 0.24));
+
+  --font-serif: 'Piazzolla', 'Piazzolla fallback', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-mono: 'Go Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --w-body: 400;
+  --w-strong: 560;
+  --hair: 1px solid var(--rule);
+  --rule-head: 1px solid var(--rule-strong);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* cq units resolve against the stage (.deck or an overview frame); outside one they fall back to the viewport. */
+  --frame-x: clamp(2rem, 5.5cqw, 6.25rem);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --w-body: 380;
+}

@@ -1,0 +1,216 @@
+/* Longhand monograph SVG diagram grammar and causal motion contract.
+   Base styles are always the settled final frame; animations only add the way in. */
+
+.fig {
+  margin: 0;
+}
+
+.fig svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+}
+
+.fig.is-band svg {
+  max-height: max(150px, 36cqh);
+}
+
+.fig.is-stage svg {
+  max-height: max(280px, 64cqh);
+}
+
+.fig.is-canvas svg {
+  max-height: max(300px, 70cqh);
+}
+
+.fig.is-canvas.is-titled svg {
+  max-height: max(260px, 64cqh);
+}
+
+.fig.is-arch svg {
+  max-height: max(360px, 82cqh);
+}
+
+/* Type roles: Piazzolla only outside monospace code; hierarchy by size, weight, and ink */
+.fig text {
+  font-family: var(--font-serif);
+  fill: var(--ink);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.fig .t-num { font-size: 24px; font-weight: 560; }
+.fig .t-h { font-size: 21px; font-weight: 560; }
+.fig .t-lead { font-size: 19px; }
+.fig .t-name { font-size: 18px; font-weight: 560; }
+.fig .t-line { font-size: 17px; }
+.fig .t-gloss { font-size: 15.5px; fill: var(--ink-2); }
+.fig .t-edge { font-size: 15px; font-weight: 500; fill: var(--data-2); }
+.fig .t-note { font-size: 14.5px; fill: var(--ink-3); }
+.fig .t-code { font-family: var(--font-mono); font-size: 12.5px; fill: var(--ink-2); }
+.fig .t-big { font-size: 30px; font-weight: 440; fill: var(--ink-3); }
+.fig .t-2 { fill: var(--ink-2); }
+.fig .t-3 { fill: var(--ink-3); }
+.fig .t-accent { fill: var(--data-2); }
+.fig .t-alert { fill: var(--alert); }
+.fig .t-strong { font-weight: 560; }
+.fig .mid { text-anchor: middle; }
+.fig .end { text-anchor: end; }
+.fig .halo { paint-order: stroke; stroke: var(--paper); stroke-width: 6px; stroke-linejoin: round; }
+
+/* Semantic objects: hexagon = agent, head & shoulders = person, lined box = code, dashed box = sandbox */
+.o-agent { fill: var(--data-2); stroke: var(--data-2); stroke-width: 1.5; stroke-linejoin: round; }
+.o-agent-dot { fill: var(--paper); }
+.o-agent-o { fill: var(--paper); stroke: var(--data-2); stroke-width: 1.75; stroke-linejoin: round; }
+.o-agent-o-dot { fill: var(--data-2); }
+.o-agent-q { fill: var(--fig-surface); stroke: var(--fig-accent-45); stroke-width: 1.25; stroke-linejoin: round; }
+.o-agent-q-dot { fill: var(--fig-accent-45); }
+.o-agent-x { fill: var(--fig-alert-tint); stroke: var(--alert); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.o-agent-x-dot { fill: var(--alert); }
+.o-person { fill: var(--paper); stroke: var(--ink); stroke-width: 1.75; stroke-linejoin: round; }
+.o-box { fill: var(--paper); stroke: var(--ink-3); stroke-width: 1.25; }
+.o-box-k { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6; }
+.o-box-a { fill: var(--fig-tint); stroke: var(--data-2); stroke-width: 1.75; }
+.o-box-x { fill: var(--fig-alert-tint); stroke: var(--alert); stroke-width: 1.6; stroke-dasharray: 5 3.5; }
+.o-plat { fill: var(--paper); stroke: var(--ink-2); stroke-width: 1.5; }
+.o-gw { fill: var(--fig-surface); stroke: var(--data-2); stroke-width: 2.25; }
+.o-sandbox { fill: var(--paper); stroke: var(--ink-2); stroke-width: 1.4; stroke-dasharray: 5 3.5; stroke-linejoin: round; }
+.o-sandbox-a { fill: var(--fig-tint); stroke: var(--data-2); stroke-width: 1.6; stroke-dasharray: 5 3.5; stroke-linejoin: round; }
+.o-code-line { stroke: var(--ink-3); stroke-width: 1.2; stroke-linecap: round; }
+.o-code-line-x { stroke: var(--alert); stroke-width: 1.2; stroke-linecap: round; }
+.o-doc { fill: var(--paper); stroke: var(--ink-2); stroke-width: 1.4; stroke-linejoin: round; }
+.o-doc-fold { fill: none; stroke: var(--ink-2); stroke-width: 1.2; stroke-linejoin: round; }
+.o-zone { fill: var(--fig-surface); stroke: var(--fig-accent-70); stroke-width: 1.5; stroke-dasharray: 7 6; }
+.o-zone-s { fill: var(--fig-surface); stroke: var(--fig-accent-70); stroke-width: 1.5; }
+.o-zone-k { fill: var(--fig-surface); stroke: var(--data-2); stroke-width: 2.25; }
+.o-log { fill: var(--paper); stroke: var(--data-2); stroke-width: 1.75; }
+.o-cell { fill: var(--paper); stroke: var(--fig-accent-70); stroke-width: 1.2; }
+.o-cell-f { fill: var(--fig-tint); stroke: var(--fig-accent-70); stroke-width: 1.2; }
+.o-cursor { stroke: var(--data-2); stroke-width: 2; stroke-linecap: round; }
+.o-cursor-k { fill: var(--data-2); }
+.o-node { fill: var(--paper); stroke: var(--ink-2); stroke-width: 1.6; }
+.o-node-a { fill: var(--data-2); }
+.o-node-x { fill: var(--alert); }
+.o-port { fill: var(--paper); stroke: var(--data-2); stroke-width: 2; }
+.o-ok { fill: var(--paper); stroke: var(--ink); stroke-width: 1.6; }
+.o-ok-mark { fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.o-no { fill: var(--paper); stroke: var(--alert); stroke-width: 1.6; }
+.o-no-mark { fill: none; stroke: var(--alert); stroke-width: 1.8; stroke-linecap: round; }
+
+/* Line roles: weight carries meaning */
+.l-rule { fill: none; stroke: var(--rule); stroke-width: 1; }
+.l-guide { fill: none; stroke: var(--rule); stroke-width: 1; stroke-dasharray: 2 4; }
+.l-hair { fill: none; stroke: var(--ink-3); stroke-width: 1; stroke-linecap: round; }
+.l-edge { fill: none; stroke: var(--fig-accent-45); stroke-width: 1.2; stroke-linecap: round; }
+.l-wire { fill: none; stroke: var(--fig-accent-45); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.l-route { fill: none; stroke: var(--data-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.l-route-q { fill: none; stroke: var(--fig-accent-70); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.l-dot-exec { fill: none; stroke: var(--data-2); stroke-width: 2; stroke-dasharray: 1 6; stroke-linecap: round; }
+.l-ink { fill: none; stroke: var(--ink); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.l-ink2 { fill: none; stroke: var(--ink-3); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.l-wall { fill: none; stroke: var(--data-2); stroke-width: 2.25; stroke-dasharray: 8 5; }
+.l-break { fill: none; stroke: var(--alert); stroke-width: 2; stroke-linecap: round; }
+
+/* Causal motion contract:
+   1. Entry: .s0 children play once on forward arrival. Back, deep links, ?still, overview, print, and reduced motion get .is-settled.
+   2. Click steps: .fragment.fN markers; while pending, .sN hides. Only the newly revealed step (.is-live) animates.
+   3. Context: .dN dims and .xN leaves once step N lands.
+   Note: dotted lines (.l-dot-exec) should animate with .a-fade, not .a-draw (which overrides stroke-dasharray). */
+.fragment {
+  display: none;
+}
+
+.a-draw {
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 0;
+}
+
+.a-pop,
+.a-grow-x {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.a-grow-x {
+  transform-origin: left center;
+}
+
+@keyframes dg-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes dg-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes dg-pop {
+  from { opacity: 0; transform: scale(0.7); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes dg-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes dg-grow-x {
+  from { transform: scaleX(0); }
+  to { transform: none; }
+}
+
+.slide.is-active:not(.is-settled) .s0 .a-fade { animation: dg-fade var(--t, 0.5s) ease var(--d, 0s) both; }
+.slide.is-active:not(.is-settled) .s0 .a-rise { animation: dg-rise var(--t, 0.6s) var(--ease) var(--d, 0s) both; }
+.slide.is-active:not(.is-settled) .s0 .a-pop { animation: dg-pop var(--t, 0.45s) var(--ease) var(--d, 0s) both; }
+.slide.is-active:not(.is-settled) .s0 .a-draw { animation: dg-draw var(--t, 0.5s) cubic-bezier(0.4, 0, 0.2, 1) var(--d, 0s) both; }
+.slide.is-active:not(.is-settled) .s0 .a-grow-x { animation: dg-grow-x var(--t, 0.7s) var(--ease) var(--d, 0s) both; }
+
+.js .slide:has(.f1.is-pending) .s1,
+.js .slide:has(.f2.is-pending) .s2,
+.js .slide:has(.f3.is-pending) .s3,
+.js .slide:has(.f4.is-pending) .s4 {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.slide.is-active:has(.f1.is-live) .s1 .a-fade,
+.slide.is-active:has(.f2.is-live) .s2 .a-fade,
+.slide.is-active:has(.f3.is-live) .s3 .a-fade,
+.slide.is-active:has(.f4.is-live) .s4 .a-fade { animation: dg-fade var(--t, 0.45s) ease var(--d, 0s) both; }
+
+.slide.is-active:has(.f1.is-live) .s1 .a-rise,
+.slide.is-active:has(.f2.is-live) .s2 .a-rise,
+.slide.is-active:has(.f3.is-live) .s3 .a-rise,
+.slide.is-active:has(.f4.is-live) .s4 .a-rise { animation: dg-rise var(--t, 0.55s) var(--ease) var(--d, 0s) both; }
+
+.slide.is-active:has(.f1.is-live) .s1 .a-pop,
+.slide.is-active:has(.f2.is-live) .s2 .a-pop,
+.slide.is-active:has(.f3.is-live) .s3 .a-pop,
+.slide.is-active:has(.f4.is-live) .s4 .a-pop { animation: dg-pop var(--t, 0.4s) var(--ease) var(--d, 0s) both; }
+
+.slide.is-active:has(.f1.is-live) .s1 .a-draw,
+.slide.is-active:has(.f2.is-live) .s2 .a-draw,
+.slide.is-active:has(.f3.is-live) .s3 .a-draw,
+.slide.is-active:has(.f4.is-live) .s4 .a-draw { animation: dg-draw var(--t, 0.45s) cubic-bezier(0.4, 0, 0.2, 1) var(--d, 0s) both; }
+
+.slide.is-active:has(.f1.is-live) .s1 .a-grow-x,
+.slide.is-active:has(.f2.is-live) .s2 .a-grow-x,
+.slide.is-active:has(.f3.is-live) .s3 .a-grow-x,
+.slide.is-active:has(.f4.is-live) .s4 .a-grow-x { animation: dg-grow-x var(--t, 0.6s) var(--ease) var(--d, 0s) both; }
+
+.d1, .d2, .d3, .d4 { opacity: var(--fig-dim); }
+.slide.is-active:has(.f1.is-live) .d1,
+.slide.is-active:has(.f2.is-live) .d2,
+.slide.is-active:has(.f3.is-live) .d3,
+.slide.is-active:has(.f4.is-live) .d4 { transition: opacity 400ms ease; }
+.js .slide:has(.f1.is-pending) .d1,
+.js .slide:has(.f2.is-pending) .d2,
+.js .slide:has(.f3.is-pending) .d3,
+.js .slide:has(.f4.is-pending) .d4 { opacity: 1; }
+
+.x1, .x2, .x3, .x4 { display: none; }
+.js .slide:has(.f1.is-pending) .x1,
+.js .slide:has(.f2.is-pending) .x2,
+.js .slide:has(.f3.is-pending) .x3,
+.js .slide:has(.f4.is-pending) .x4 { display: revert; }

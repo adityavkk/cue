@@ -1,0 +1,82 @@
+/* tokens.css: the closed palette and type scale. Every figure reads these
+   variables, so light and dark are one set of names with two sets of values.
+   Rule: components never hardcode a second theme. */
+:root {
+  color-scheme: light;
+  --paper: #faf8f3;
+  --paper-warm: #f3efe6;
+  --card: #fffdf9;
+  --ink: #14213d;
+  --ink-soft: #2a3b66;
+  --ink-mute: #4b5878;
+  --muted: #6e7891;
+  --accent: #2457d6;
+  --accent-70: color-mix(in srgb, var(--accent) 70%, var(--card));
+  --accent-45: color-mix(in srgb, var(--accent) 45%, var(--paper));
+  --accent-30: color-mix(in srgb, var(--accent) 30%, var(--paper));
+  --accent-soft: #a9c6ee;
+  --sky: #4fa9e6;
+  --tint: #e9f1fa;
+  --rule: #d9e3ee;
+  --rule-soft: #ebe7dc;
+  --amber: #f2b233;
+  --ok: #2f8a3b;
+  --warn: #b07d0b;
+  --no: #c2412d;
+  --no-tint: #f7e2de;
+  --on-accent: #faf8f3;
+  --shadow: 0 14px 40px rgba(20, 33, 61, 0.1);
+
+  --sans: "Figtree", -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0b1530;
+  --paper-warm: #0f1a38;
+  --card: #15234a;
+  --ink: #efe7d6;
+  --ink-soft: #c9cfe2;
+  --ink-mute: #c0b79f;
+  --muted: #9ea7bf;
+  --accent: #6aa3ee;
+  --accent-soft: #7fb0da;
+    --sky: #5bc8f7;
+  --tint: #172a52;
+  --rule: #2c3b60;
+  --rule-soft: #22304f;
+  --amber: #f2b233;
+  --ok: #62cf6e;
+  --warn: #e6c04d;
+  --no: #f07a60;
+  --no-tint: #3a211e;
+  --on-accent: #0b1530;
+  --shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #0b1530;
+    --paper-warm: #0f1a38;
+    --card: #15234a;
+    --ink: #efe7d6;
+    --ink-soft: #c9cfe2;
+    --ink-mute: #c0b79f;
+    --muted: #9ea7bf;
+    --accent: #6aa3ee;
+    --accent-soft: #7fb0da;
+    --sky: #5bc8f7;
+    --tint: #172a52;
+    --rule: #2c3b60;
+    --rule-soft: #22304f;
+    --ok: #62cf6e;
+    --warn: #e6c04d;
+    --no: #f07a60;
+    --no-tint: #3a211e;
+    --on-accent: #0b1530;
+    --shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+  }
+}

@@ -1,0 +1,122 @@
+/* dg.css: the diagram grammar. Type roles, object styles, line roles and the
+   motion contract for inline SVG figures. Tokens only (tokens.css).
+
+   Draw every figure at 1:1 with the 1280x800 slide, so the sizes below are
+   literal pixels on the slide. */
+
+/* ── figure frame ─────────────────────────────────────────────────────── */
+.fig { margin: 0; width: 100%; }
+.fig svg { display: block; width: 100%; height: auto; overflow: visible; }
+.fig text { font-family: var(--sans); fill: var(--ink); }
+
+/* ── type roles: never one size for everything ────────────────────────── */
+.fig .t-h      { font-size: 17px; font-weight: 700; fill: var(--ink); letter-spacing: -0.01em; }
+.fig .t-name   { font-size: 15.5px; font-weight: 700; fill: var(--ink); }
+.fig .t-gloss  { font-size: 14px; fill: var(--ink-mute); }
+.fig .t-note   { font-size: 13.5px; fill: var(--ink-mute); }
+.fig .t-tag    { font-size: 14px; font-weight: 600; fill: var(--ink); }
+.fig .t-mono   { font-family: var(--mono); font-size: 13px; fill: var(--ink-mute); }
+.fig .t-mono-ink { font-family: var(--mono); font-size: 12.5px; fill: var(--ink); }
+.fig .t-edge   { font-family: var(--mono); font-size: 12px; font-weight: 500; fill: var(--accent); letter-spacing: 0.02em; }
+.fig .t-cap    { font-family: var(--mono); font-size: 12px; font-weight: 600; fill: var(--muted); letter-spacing: 0.14em; text-transform: uppercase; }
+.fig .t-cap-a  { font-family: var(--mono); font-size: 12px; font-weight: 600; fill: var(--accent); letter-spacing: 0.14em; text-transform: uppercase; }
+.fig .t-badge  { font-family: var(--mono); font-size: 11px; font-weight: 700; fill: var(--on-accent); }
+.fig .t-serif  { font-family: var(--serif); font-style: italic; font-size: 22px; fill: var(--ink); }
+.fig .t-math   { font-family: var(--serif); font-style: italic; font-size: 21px; fill: var(--ink); }
+.fig .t-big    { font-size: 26px; font-weight: 600; fill: var(--accent); }
+.fig .t-ok     { fill: var(--ok); }
+.fig .t-no     { fill: var(--no); }
+.fig .t-accent { fill: var(--accent); }
+.fig .t-quiet  { fill: var(--muted); }
+.fig .t-b      { font-weight: 700; }
+.fig .end { text-anchor: end; }
+.fig .mid { text-anchor: middle; }
+
+/* ── objects ───────────────────────────────────────────────────────────── */
+.o-agent       { fill: var(--accent); stroke: var(--accent); stroke-width: 1.5; stroke-linejoin: round; }
+.o-agent-dot   { fill: var(--card); }
+.o-agent-o     { fill: var(--card); stroke: var(--accent); stroke-width: 1.75; stroke-linejoin: round; }
+.o-agent-o-dot { fill: var(--accent); }
+.o-agent-q     { fill: color-mix(in srgb, var(--accent) 8%, var(--card)); stroke: var(--accent-45); stroke-width: 1.25; stroke-linejoin: round; }
+.o-agent-q-dot { fill: var(--accent-45); }
+.o-agent-x     { fill: var(--no-tint); stroke: var(--no); stroke-width: 1.5; stroke-dasharray: 4 3; stroke-linejoin: round; }
+.o-agent-x-dot { fill: var(--no); }
+.o-line   { fill: none; stroke: var(--accent); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.o-ink    { stroke: var(--ink); }
+.o-fillc  { fill: var(--card); }
+.o-dash   { stroke-dasharray: 3 3.5; }
+
+.o-card     { fill: var(--card); stroke: var(--rule); stroke-width: 1.25; }
+.o-card-key { fill: color-mix(in srgb, var(--accent) 7%, var(--card)); stroke: var(--accent); stroke-width: 1.75; }
+.o-card-sel { fill: var(--card); stroke: var(--accent); stroke-width: 1.5; }
+.o-card-no  { fill: color-mix(in srgb, var(--no) 6%, var(--card)); stroke: var(--no); stroke-width: 1.5; }
+.o-pool     { fill: color-mix(in srgb, var(--paper-warm) 55%, var(--card)); stroke: var(--rule); stroke-width: 1.25; }
+.o-zone     { fill: color-mix(in srgb, var(--accent) 3%, var(--paper)); stroke: var(--accent-70); stroke-width: 1.5; stroke-dasharray: 7 6; }
+.o-zone-s   { fill: color-mix(in srgb, var(--accent) 4%, var(--paper)); stroke: var(--accent-70); stroke-width: 1.5; }
+.o-zone-k   { fill: color-mix(in srgb, var(--accent) 6%, var(--card)); stroke: var(--accent); stroke-width: 2.25; }
+.o-zone-q   { fill: none; stroke: var(--rule); stroke-width: 1.25; }
+.o-band     { fill: var(--tint); stroke: var(--accent-70); stroke-width: 1.5; }
+
+.o-log    { fill: var(--card); stroke: var(--accent); stroke-width: 1.75; }
+.o-log-q  { fill: var(--card); stroke: var(--accent-45); stroke-width: 1.25; }
+.o-cell   { fill: var(--card); stroke: color-mix(in srgb, var(--accent) 62%, var(--paper)); stroke-width: 1.25; }
+.o-cell-f { fill: color-mix(in srgb, var(--accent) 22%, var(--card)); stroke: color-mix(in srgb, var(--accent) 62%, var(--paper)); stroke-width: 1.25; }
+.o-cell-q { fill: var(--card); stroke: var(--accent-30); stroke-width: 1; }
+.o-cell-e { fill: none; stroke: var(--accent-45); stroke-width: 1.2; stroke-dasharray: 4 4; }
+.o-cursor   { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+.o-cursor-k { fill: var(--accent); }
+
+.o-chip  { fill: var(--tint); stroke: var(--accent-70); stroke-width: 1; }
+.o-chip-q { fill: var(--card); stroke: var(--rule); stroke-width: 1; }
+.o-pill  { fill: var(--paper); }
+.o-tag   { fill: var(--card); stroke: color-mix(in srgb, var(--ink) 34%, var(--card)); stroke-width: 1.25; }
+.o-tag-w { fill: color-mix(in srgb, var(--amber) 16%, var(--card)); stroke: color-mix(in srgb, var(--warn) 55%, var(--card)); stroke-width: 1.25; }
+.o-tag-a { fill: color-mix(in srgb, var(--accent) 7%, var(--card)); stroke: var(--accent-70); stroke-width: 1.25; }
+.o-badge { fill: var(--accent); }
+.o-tab   { fill: var(--card); stroke: var(--accent); stroke-width: 1.5; }
+.o-spark { fill: var(--amber); }
+
+.o-ok      { fill: var(--card); stroke: var(--ok); stroke-width: 1.6; }
+.o-ok-mark { fill: none; stroke: var(--ok); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.o-no      { fill: var(--card); stroke: var(--no); stroke-width: 1.6; }
+.o-no-mark { fill: none; stroke: var(--no); stroke-width: 1.8; stroke-linecap: round; }
+.o-crow    { fill: var(--card); stroke: var(--accent); stroke-width: 1.4; stroke-linecap: round; }
+
+.o-sticker   { fill: var(--card); stroke: var(--ok); stroke-width: 1.5; }
+.o-sticker-b { fill: var(--card); stroke: var(--warn); stroke-width: 1.5; }
+.o-sticker-p { fill: var(--card); stroke: var(--accent-45); stroke-width: 1.5; stroke-dasharray: 4 3; }
+
+/* ── line roles: weight carries meaning ───────────────────────────────── */
+.l-rule  { fill: none; stroke: var(--rule); stroke-width: 1; }
+.l-edge  { fill: none; stroke: var(--accent-45); stroke-width: 1.1; stroke-linecap: round; }
+.l-feed  { fill: none; stroke: var(--accent-30); stroke-width: 1.25; stroke-linecap: round; }
+.l-wire  { fill: none; stroke: var(--accent-45); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.l-route { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.l-route-q { fill: none; stroke: var(--accent-70); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.l-plan  { fill: none; stroke: var(--accent-70); stroke-width: 1.5; stroke-dasharray: 3.5 3.5; stroke-linecap: round; }
+.l-link  { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 0.5 3.2; stroke-linecap: round; }
+.l-no    { fill: none; stroke: var(--no); stroke-width: 1.6; stroke-dasharray: 4 3.5; stroke-linecap: round; }
+.l-no-s  { fill: none; stroke: var(--no); stroke-width: 2; stroke-linecap: round; }
+.l-ok    { fill: none; stroke: var(--ok); stroke-width: 1.6; stroke-linecap: round; }
+.l-ink   { fill: none; stroke: var(--ink); stroke-width: 1.75; stroke-linecap: round; }
+.l-hair  { fill: none; stroke: var(--muted); stroke-width: 1; stroke-linecap: round; }
+
+/* Dim context once a later step lands (fills and lines, never body text). */
+.is-dim { opacity: 0.36; }
+.halo { paint-order: stroke; stroke: var(--paper); stroke-width: 6px; stroke-linejoin: round; }
+.halo-c { paint-order: stroke; stroke: var(--card); stroke-width: 6px; stroke-linejoin: round; }
+
+/* ── motion primitives ─────────────────────────────────────────────────
+   Base styles are always the final frame. Animations only add the way in,
+   and only run where motion.css lets them (an active, unsettled slide, or a
+   step the presenter just revealed). */
+.a-draw { stroke-dasharray: 1 1; stroke-dashoffset: 0; }
+.a-pop, .a-grow { transform-box: fill-box; transform-origin: center; }
+.a-grow { transform-origin: bottom center; }
+
+@keyframes dg-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dg-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes dg-pop  { 0% { opacity: 0; transform: scale(0.6); } 70% { opacity: 1; transform: scale(1.06); } 100% { opacity: 1; transform: none; } }
+@keyframes dg-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes dg-grow { from { opacity: 0; transform: scaleY(0.2); } to { opacity: 1; transform: none; } }
+@keyframes dg-flow { to { stroke-dashoffset: -16; } }

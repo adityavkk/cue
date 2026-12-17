@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>DeckStage</title>
+    <meta
+      name="description"
+      content="Longhand HTML slide kit, explanatory diagram reference deck, talk craft playbook, and native macOS Keynote-grade presenter."
+    />
+    <link rel="stylesheet" href="./kit/tokens.css" />
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: var(--font-serif);
+        font-weight: var(--w-body);
+        font-variant-numeric: oldstyle-nums proportional-nums;
+        text-rendering: optimizeLegibility;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      main {
+        max-width: 58rem;
+        margin: 0 auto;
+        padding: clamp(2.5rem, 8vh, 5.5rem) clamp(1.5rem, 5vw, 3.5rem) 4rem;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(2.4rem, 5vw, 4.2rem);
+        font-weight: 480;
+        line-height: 1.04;
+        letter-spacing: -0.024em;
+      }
+
+      .lede {
+        margin: 1rem 0 0;
+        max-width: 48ch;
+        font-size: clamp(1.18rem, 1.8vw, 1.48rem);
+        line-height: 1.42;
+        color: var(--ink-2);
+      }
+
+      .rule {
+        margin: 2.25rem 0 2rem;
+        border: 0;
+        border-top: var(--hair);
+      }
+
+      .catalog {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+
+      .catalog li {
+        display: grid;
+        grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr);
+        gap: 0.4rem 2rem;
+        padding: 1.05rem 0;
+        border-top: var(--hair);
+        align-items: baseline;
+      }
+
+      .catalog li:first-child {
+        border-top: 0;
+        padding-top: 0;
+      }
+
+      .k {
+        font-weight: var(--w-strong);
+        font-size: 1.12rem;
+      }
+
+      .desc {
+        margin: 0;
+        color: var(--ink-2);
+        font-size: 1.02rem;
+        line-height: 1.48;
+      }
+
+      a {
+        color: var(--signal);
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.2em;
+      }
+
+      a:hover,
+      a:focus-visible {
+        color: var(--ink);
+      }
+
+      code {
+        font-family: var(--font-mono);
+        font-size: 0.88em;
+      }
+
+      .foot {
+        margin-top: 2.5rem;
+        padding-top: 1.25rem;
+        border-top: var(--hair);
+        font-size: 0.92rem;
+        color: var(--ink-3);
+      }
+
+      @media (max-width: 40rem) {
+        .catalog li {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>DeckStage</h1>
+      <p class="lede">
+        A complete custom HTML presentation system: Longhand Monograph Spread slide kit, explanatory diagram reference deck, conference talk craft guides, and a native macOS stage presenter.
+      </p>
+      <hr class="rule" />
+      <ul class="catalog">
+        <li>
+          <a class="k" href="./kit/starter/">Starter deck</a>
+          <p class="desc">Runnable 5-slide Longhand starter deck with causal click steps, visual miniature Overview (<code>o</code>), synced Presenter Console (<code>w</code>), dark/light mode (<code>t</code>), and 16:9 PDF export.</p>
+        </li>
+        <li>
+          <a class="k" href="./kit/starter/?presenter=1">Presenter Console</a>
+          <p class="desc">Open alongside the starter deck to test real-time <code>BroadcastChannel</code> sync with live current and next slide previews, stopwatch, and speaker notes.</p>
+        </li>
+        <li>
+          <a class="k" href="./references/decks/diagrams/">Diagram Reference deck</a>
+          <p class="desc">The 28-slide reference for explanatory technical figures: palette, object vocabulary, line roles, motion contract, ten archetypes, process-strip engine, and SVG generators.</p>
+        </li>
+        <li>
+          <a class="k" href="https://github.com/adityavkk/deckstage/tree/main/stage">Native macOS stage</a>
+          <p class="desc">Zero-dependency Swift <code>WKWebView</code> presenter (<code>DeckStage.app</code>) that hides the macOS menu bar and Dock like Keynote on 1 or 2 screens and hands off external links cleanly to your browser.</p>
+        </li>
+        <li>
+          <a class="k" href="https://github.com/adityavkk/deckstage/tree/main/docs">Design &amp; talk craft</a>
+          <p class="desc"><code>DESIGN.md</code> (Longhand Monograph Spread), <code>talk-craft-research.md</code> (conference talk playbook and 6-persona review rubric), and <code>SKILL.md</code> for AI-assisted deck authoring.</p>
+        </li>
+      </ul>
+      <p class="foot">Separate the deck from the stage. Source at <a href="https://github.com/adityavkk/deckstage">github.com/adityavkk/deckstage</a>.</p>
+    </main>
+  </body>
+</html>

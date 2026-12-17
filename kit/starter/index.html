@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>DeckStage Starter</title>
+    <meta name="description" content="Longhand Monograph Spread starter deck powered by DeckStage." />
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../deck.css" />
+    <link rel="stylesheet" href="../diagrams.css" />
+  </head>
+  <body>
+    <main class="deck" id="deck" data-deck-id="starter" aria-live="polite">
+      <!-- Slide 1: Title Spread -->
+      <section
+        class="slide is-wide is-active"
+        data-hide-progress
+        data-part="Opening"
+        data-title="Separate the Deck from the Stage"
+        data-notes="Start cold and crisp. Press right arrow or Space to advance, o for visual overview, w for synced Presenter Console, t for dark or light mode, and r to replay any slide."
+      >
+        <div class="z-main">
+          <h1><span class="h1-line">Separate the Deck,</span> <span class="h1-line">Own the Stage</span></h1>
+          <p class="dek">Longhand HTML slides paired with a native macOS stage runtime.</p>
+          <hr class="title-rule" />
+          <p class="title-meta"><strong>DeckStage Starter</strong><br />Static HTML kit + Swift WKWebView presenter</p>
+        </div>
+      </section>
+
+      <!-- Slide 2: Causal Mechanism Diagram (2 click steps) -->
+      <section
+        class="slide is-wide"
+        data-part="Mechanism"
+        data-title="Decouple content from presentation chrome"
+        data-notes="Entry shows the static HTML deck with its causal diagram grammar. Click 1 reveals the synced Presenter Console over BroadcastChannel. Click 2 reveals the native macOS DeckStage shell hiding the OS menu bar and Dock."
+      >
+        <div class="z-main">
+          <h2>Decouple content from presentation chrome</h2>
+          <figure class="fig is-stage">
+            <svg viewBox="0 0 1080 340" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Three-step architecture: static HTML deck on the left, synced Presenter Console in the middle, and native DeckStage shell on the right.">
+              <g class="fragment f1"></g>
+              <g class="fragment f2"></g>
+              <g class="s0">
+                <g class="a-rise" style="--d:0.05s">
+                  <rect x="20" y="60" width="280" height="210" class="o-zone-s" />
+                  <text x="42" y="96" class="t-name t-accent">Static HTML deck</text>
+                  <text x="42" y="124" class="t-gloss">One serif, zero dependencies</text>
+                  <rect x="42" y="150" width="236" height="44" class="o-box" />
+                  <text x="60" y="178" class="t-code">tokens.css + deck.css</text>
+                  <rect x="42" y="206" width="236" height="44" class="o-box" />
+                  <text x="60" y="234" class="t-code">diagrams.css + deck.js</text>
+                </g>
+              </g>
+              <g class="st s1">
+                <path d="M300,165 L386,165 L377,160.5 M386,165 L377,169.5" class="l-route a-draw" pathLength="1" style="--d:0.05s;--t:0.35s" />
+                <text x="344" y="150" class="t-edge mid a-fade" style="--d:0.2s">sync</text>
+                <g class="a-rise" style="--d:0.25s">
+                  <rect x="392" y="60" width="290" height="210" class="o-box-a" />
+                  <text x="414" y="96" class="t-name t-accent">Presenter Console</text>
+                  <text x="414" y="124" class="t-gloss">Live current + next previews</text>
+                  <text x="414" y="158" class="t-line">Stopwatch and speaker notes</text>
+                  <text x="414" y="190" class="t-line">BroadcastChannel + bridge</text>
+                  <text x="414" y="228" class="t-note">Press w or append ?presenter=1</text>
+                </g>
+              </g>
+              <g class="st s2">
+                <path d="M682,165 L768,165 L759,160.5 M768,165 L759,169.5" class="l-route a-draw" pathLength="1" style="--d:0.05s;--t:0.35s" />
+                <text x="726" y="150" class="t-edge mid a-fade" style="--d:0.2s">stage</text>
+                <g class="a-rise" style="--d:0.25s">
+                  <rect x="774" y="60" width="286" height="210" class="o-gw" />
+                  <text x="796" y="96" class="t-name t-accent">DeckStage.app</text>
+                  <text x="796" y="124" class="t-gloss">Native Swift WKWebView</text>
+                  <text x="796" y="158" class="t-line">Zero OS menu bar on 1 screen</text>
+                  <text x="796" y="190" class="t-line">External links open in browser</text>
+                  <text x="796" y="228" class="t-note">Cmd+Tab restores OS chrome</text>
+                </g>
+              </g>
+            </svg>
+          </figure>
+          <p class="punchline">Browsers own sharing. Native AppKit owns the stage.</p>
+        </div>
+      </section>
+
+      <!-- Slide 3: Asymmetric Two-Zone Argument Spread -->
+      <section
+        class="slide"
+        data-part="Grammar"
+        data-title="Every visual choice carries meaning"
+        data-notes="The default slide layout is an asymmetric two-zone monograph spread: primary argument on the left (64fr), quiet scholar margin on the right (26fr)."
+      >
+        <div class="z-main s0">
+          <h2 class="a-rise" style="--d:0.05s">Every visual choice carries meaning</h2>
+          <ul class="ledger-list is-primary a-rise" style="--d:0.18s">
+            <li>One serif family used whole: Piazzolla outside code, Go Mono inside code.</li>
+            <li>Mineral-stone paper, iron-pine ink, fjord steel in figures, red for faults only.</li>
+            <li>Botanical spruce marks only interactive controls, never decoration.</li>
+            <li>Base CSS is always the settled frame; animations only add the way in.</li>
+          </ul>
+        </div>
+        <aside class="z-margin s0">
+          <p class="a-fade" style="--d:0.32s"><strong>No decorative chrome.</strong> No cards, no drop shadows, no pills, no uppercase tracked eyebrows, and no em dashes.</p>
+          <p class="margin-fn a-fade" style="--d:0.44s">See <code>docs/DESIGN.md</code> and <code>references/decks/diagrams/</code> for the complete visual vocabulary and ten diagram archetypes.</p>
+        </aside>
+      </section>
+
+      <!-- Slide 4: Monumental Section Break -->
+      <section
+        class="slide is-wide"
+        data-part="Breather"
+        data-title="Draw the mechanism. Let it move."
+        data-notes="Use monumental typographic breaks between dense technical sections so the room has room to breathe."
+      >
+        <div class="z-main s0">
+          <p class="ch-lead a-rise" style="--d:0.05s">Design principle</p>
+          <h2 class="ch-head a-rise" style="--d:0.15s"><span class="ch-line">Draw the mechanism.</span> <span class="ch-line">Let it move.</span></h2>
+          <hr class="ch-rule is-steel a-fade" style="--d:0.4s" />
+          <p class="ch-sub a-rise" style="--d:0.5s">Every click reveals one cause and its effect. Press r to replay at any time.</p>
+        </div>
+      </section>
+
+      <!-- Slide 5: Two-Column Closing Spread -->
+      <section
+        class="slide is-wide"
+        data-part="Closing"
+        data-title="Ready for the stage"
+        data-notes="Two-column closing spread with a 2-step reveal: left column on entry, right column on click."
+      >
+        <div class="z-main">
+          <span class="fragment f1"></span>
+          <h2>Ready for the stage</h2>
+          <div class="two-col">
+            <div class="s0">
+              <h3 class="col-head a-rise" style="--d:0.08s">In any browser</h3>
+              <ul class="ledger-list is-primary a-rise" style="--d:0.18s">
+                <li>Arrow keys or Space advance clicks, then slides.</li>
+                <li>Press o for the live miniature Overview.</li>
+                <li>Press w to pop out the synced Presenter Console.</li>
+                <li>Print to PDF for crisp 16:9 handouts.</li>
+              </ul>
+            </div>
+            <div class="st s1">
+              <h3 class="col-head a-rise" style="--d:0.08s">On macOS with DeckStage</h3>
+              <ul class="ledger-list is-primary a-rise" style="--d:0.18s">
+                <li>Run <code>deckstage index.html</code> for 1-screen zero-bar presentation.</li>
+                <li>Add <code>--presenter</code> for dual-display Audience + Notes.</li>
+                <li>Click external links to hand off cleanly to your browser.</li>
+                <li>Press Cmd+Tab to switch apps and jump right back.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script src="../deck.js"></script>
+  </body>
+</html>

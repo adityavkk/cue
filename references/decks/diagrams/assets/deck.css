@@ -1,0 +1,172 @@
+/* deck.css: the slide frame. A 1280x800 stage scaled to the window, a fixed
+   title band, and a handful of compositions. Sizes are 1280x800 pixels. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+.js body { overflow: hidden; }
+::selection { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+/* ── stage ─────────────────────────────────────────────────────────────── */
+.deck { position: relative; width: 100%; min-height: 100%; }
+.js .deck { height: 100%; overflow: hidden; }
+.stage { position: relative; width: 1280px; }
+.js .stage {
+  position: absolute; left: 50%; top: 50%; height: 800px;
+  transform: translate(-50%, -50%) scale(var(--k, 1));
+  transform-origin: center;
+}
+.slide {
+  position: relative; width: 1280px; height: 800px;
+  padding: 60px 72px 92px;
+  display: flex; flex-direction: column;
+  background: var(--paper);
+  overflow: hidden;
+}
+/* No JS: a vertical stack, every step shown. */
+html:not(.js) .stage { margin: 0 auto; }
+html:not(.js) .slide { border-bottom: 1px solid var(--rule); }
+.js .slide { position: absolute; inset: 0; opacity: 0; visibility: hidden; transition: opacity .35s ease, visibility .35s; }
+.js .slide.is-active { opacity: 1; visibility: visible; }
+
+/* ── type ──────────────────────────────────────────────────────────────── */
+.eyebrow {
+  display: flex; align-items: center; gap: 10px;
+  font: 600 12.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase;
+  color: var(--accent); margin: 0 0 18px;
+}
+.eyebrow::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 4px color-mix(in srgb, var(--amber) 22%, transparent); }
+.eyebrow .sep { color: var(--muted); }
+h1, h2 { margin: 0; font-weight: 300; letter-spacing: -0.02em; color: var(--ink); text-wrap: balance; }
+h1 em, h2 em { font-family: var(--serif); font-style: italic; font-weight: 400; color: var(--accent); letter-spacing: -0.01em; }
+h2 { font-size: 44px; line-height: 1.08; }
+.lede { margin: 14px 0 0; font-size: 21px; line-height: 1.42; color: var(--ink-mute); max-width: 860px; text-wrap: pretty; }
+.lede strong { color: var(--ink); font-weight: 600; }
+.mono { font-family: var(--mono); }
+code { font-family: var(--mono); font-size: .88em; background: var(--tint); color: var(--ink); padding: 1px 6px; border-radius: 5px; }
+
+/* ── compositions ──────────────────────────────────────────────────────── */
+.slide .head { flex: none; }
+.slide .body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; margin-top: 22px; }
+.slide .fig { flex: none; }
+
+/* stage: title band left, optional lede right, figure across. */
+.c-stage .head { display: grid; grid-template-columns: 7fr 5fr; column-gap: 40px; align-items: end; }
+.c-stage .head .lede { margin: 0; font-size: 18.5px; line-height: 1.45; }
+.c-stage .head > :first-child { grid-column: 1; }
+
+/* aside: text on 4 columns, figure on 8. */
+.c-aside { flex-direction: row; gap: 44px; }
+.c-aside .head { width: 330px; display: flex; flex-direction: column; justify-content: center; }
+.c-aside .body { flex: 1; margin-top: 0; }
+
+/* cover */
+.c-cover { justify-content: flex-end; padding-bottom: 120px; }
+.c-cover h1 { font-size: 76px; line-height: 1.0; max-width: 640px; position: relative; z-index: 2; }
+.c-cover .lede { max-width: 520px; font-size: 21px; position: relative; z-index: 2; }
+.c-cover .art { position: absolute; right: -10px; top: 40px; width: 760px; z-index: 1; }
+.c-cover .meta { margin-top: 28px; font: 500 12.5px var(--mono); color: var(--muted); letter-spacing: .08em; position: relative; z-index: 2; }
+
+/* section divider */
+.c-section { justify-content: center; align-items: center; text-align: center; }
+.c-section h2 { font-size: 64px; }
+.c-section .lede { margin-left: auto; margin-right: auto; text-align: center; max-width: 640px; }
+.c-section .eyebrow { justify-content: center; }
+
+/* ── recipe strip: how this figure is built ─────────────────────────────── */
+.recipe {
+  position: absolute; left: 72px; right: 72px; bottom: 74px;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font: 500 11.5px/1 var(--mono); color: var(--ink-mute); letter-spacing: .02em;
+}
+.recipe b { font-weight: 600; color: var(--muted); letter-spacing: .14em; text-transform: uppercase; margin-right: 4px; }
+.recipe span { padding: 5px 9px; border-radius: 999px; border: 1px solid var(--rule); background: var(--card); white-space: nowrap; }
+.recipe span.k { border-color: var(--accent-70); color: var(--accent); }
+.c-stage .body, .c-aside .body { margin-bottom: 28px; }
+
+.qual { margin: 10px 0 0; font-size: 14px; color: var(--ink-mute); }
+.qual b { color: var(--ink); font-weight: 600; }
+
+/* ── cards (HTML) ───────────────────────────────────────────────────────── */
+.cards { display: grid; gap: 16px; }
+.cards.n5 { grid-template-columns: repeat(5, 1fr); }
+.cards.n3 { grid-template-columns: repeat(3, 1fr); }
+.cards.n2 { grid-template-columns: repeat(2, 1fr); }
+.card {
+  background: var(--card); border: 1px solid var(--rule); border-radius: 14px;
+  padding: 20px 20px 22px; display: flex; flex-direction: column; gap: 10px;
+}
+.card .n { font: 600 12.5px var(--mono); color: var(--accent); letter-spacing: .12em; }
+.card h3 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; }
+.card p { margin: 0; font-size: 16.5px; line-height: 1.5; color: var(--ink-mute); }
+.card svg { width: 100%; height: auto; display: block; margin: 2px 0 4px; overflow: visible; }
+.card.is-key { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* ── code panels ───────────────────────────────────────────────────────── */
+pre.code {
+  margin: 0; padding: 18px 20px; border-radius: 12px; border: 1px solid var(--rule);
+  background: var(--card); font: 400 13.5px/1.6 var(--mono); color: var(--ink); overflow: hidden;
+  white-space: pre;
+}
+pre.code .c { color: var(--muted); }
+pre.code .k { color: var(--accent); font-weight: 600; }
+pre.code .s { color: var(--ok); }
+pre.code .h { background: color-mix(in srgb, var(--amber) 22%, transparent); border-radius: 3px; }
+.code-cap { font: 600 11.5px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+
+/* ── chrome ────────────────────────────────────────────────────────────── */
+.chrome { position: fixed; z-index: 10; }
+.brand {
+  top: 18px; left: 22px; display: flex; align-items: center; gap: 10px;
+  font: 600 11.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-mute);
+  text-decoration: none;
+}
+.brand svg { width: 14px; height: 14px; }
+.tools { top: 14px; right: 16px; display: flex; gap: 2px; padding: 3px; border-radius: 10px; border: 1px solid var(--rule); background: color-mix(in srgb, var(--card) 85%, transparent); backdrop-filter: blur(8px); }
+.tools button {
+  appearance: none; border: 0; background: none; color: var(--ink); width: 32px; height: 30px;
+  border-radius: 7px; cursor: pointer; display: grid; place-items: center;
+}
+.tools button:hover { background: var(--tint); }
+.tools button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tools svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.nav {
+  bottom: 16px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 14px; padding: 8px 10px 8px 16px; border-radius: 999px;
+  border: 1px solid var(--rule); background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(8px);
+  box-shadow: var(--shadow);
+}
+.progress { width: 220px; height: 3px; border-radius: 3px; background: var(--rule); overflow: hidden; }
+.progress i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--sky)); transform-origin: left; transform: scaleX(0); transition: transform .35s ease; }
+.counter { font: 500 12px var(--mono); color: var(--ink-mute); min-width: 58px; text-align: right; }
+.nav button { appearance: none; border: 0; background: none; color: var(--ink); width: 28px; height: 28px; border-radius: 50%; cursor: pointer; display: grid; place-items: center; }
+.nav button:hover { background: var(--tint); }
+.nav svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hint { bottom: 22px; right: 22px; font: 500 11px var(--mono); color: var(--muted); letter-spacing: .06em; }
+html:not(.js) .chrome { display: none; }
+
+/* ── grid overview (g) ─────────────────────────────────────────────────── */
+.deck.is-grid { overflow: auto; height: 100%; }
+.deck.is-grid .stage { position: static; transform: none; width: auto; height: auto; display: grid; grid-template-columns: repeat(auto-fill, 320px); gap: 18px; padding: 70px 24px 90px; justify-content: center; }
+.deck.is-grid .slide { position: relative; inset: auto; opacity: 1; visibility: visible; zoom: .25; border-radius: 40px; border: 4px solid var(--rule); cursor: pointer; }
+.deck.is-grid .slide.is-active { border-color: var(--accent); }
+.deck.is-grid .slide .st { opacity: 1 !important; visibility: visible !important; }
+
+/* ── small screens: let the stage scale; keep chrome compact ───────────── */
+@media (max-width: 720px) {
+  .hint, .brand span { display: none; }
+  .progress { width: 110px; }
+}
+@media print {
+  @page { size: 1280px 800px; margin: 0; }
+  .js body { overflow: visible; }
+  .js .deck { height: auto; overflow: visible; }
+  .js .stage { position: static; transform: none; height: auto; }
+  .js .slide { position: relative; opacity: 1; visibility: visible; break-after: page; }
+  .chrome { display: none; }
+}
