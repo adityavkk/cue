@@ -8,6 +8,29 @@
     <link rel="stylesheet" href="../tokens.css" />
     <link rel="stylesheet" href="../deck.css" />
     <link rel="stylesheet" href="../diagrams.css" />
+    <style>
+      .research-grid {
+        margin-top: clamp(0.6rem, 1.6cqh, 1.15rem);
+        display: grid;
+        grid-template-columns: minmax(0, 54fr) minmax(0, 46fr);
+        gap: clamp(1.5rem, 3.2cqw, 3rem);
+        align-items: start;
+      }
+      .research-fig {
+        margin: 0;
+      }
+      .research-fig figcaption {
+        margin-top: 0.45rem;
+        font-size: clamp(0.78rem, 0.68rem + 0.22cqw, 0.9rem);
+        line-height: 1.4;
+        color: var(--ink-3);
+      }
+      @container stage (max-width: 900px) {
+        .research-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+    </style>
   </head>
   <body>
     <main class="deck" id="deck" data-deck-id="starter" aria-live="polite">
@@ -15,9 +38,10 @@
       <section
         class="slide is-wide is-active"
         data-hide-progress
+        data-chapter="none"
         data-part="Opening"
         data-title="Separate the Deck from the Stage"
-        data-notes="Start cold and crisp. Press right arrow or Space to advance, o for visual overview, w for synced Presenter Console, t for dark or light mode, and r to replay any slide."
+        data-notes="Start cold and crisp. Press right arrow or Space to advance, Up/Down to skip whole slides, digits + Enter for Q&A slide jump, o for overview, w for synced Presenter Console, l/d/h/i for Laser/Pen/Highlighter/Spotlight, Shift+C to copy a 2x PNG, and t for dark or light mode."
       >
         <div class="z-main">
           <h1><span class="h1-line">Separate the Deck,</span> <span class="h1-line">Own the Stage</span></h1>
@@ -30,6 +54,7 @@
       <!-- Slide 2: Causal Mechanism Diagram (2 click steps) -->
       <section
         class="slide is-wide"
+        data-chapter="Architecture"
         data-part="Mechanism"
         data-title="Decouple content from presentation chrome"
         data-notes="Entry shows the static HTML deck with its causal diagram grammar. Click 1 reveals the synced Presenter Console over BroadcastChannel. Click 2 reveals the native macOS DeckStage shell hiding the OS menu bar and Dock."
@@ -57,8 +82,8 @@
                 <g class="a-rise" style="--d:0.25s">
                   <rect x="392" y="60" width="290" height="210" class="o-box-a" />
                   <text x="414" y="96" class="t-name t-accent">Presenter Console</text>
-                  <text x="414" y="124" class="t-gloss">Live current + next previews</text>
-                  <text x="414" y="158" class="t-line">Stopwatch and speaker notes</text>
+                  <text x="414" y="124" class="t-gloss">Geometry-locked previews</text>
+                  <text x="414" y="158" class="t-line">Laser, ink, spotlight, curtain</text>
                   <text x="414" y="190" class="t-line">BroadcastChannel + bridge</text>
                   <text x="414" y="228" class="t-note">Press w or append ?presenter=1</text>
                 </g>
@@ -70,8 +95,8 @@
                   <rect x="774" y="60" width="286" height="210" class="o-gw" />
                   <text x="796" y="96" class="t-name t-accent">DeckStage.app</text>
                   <text x="796" y="124" class="t-gloss">Native Swift WKWebView</text>
-                  <text x="796" y="158" class="t-line">Zero OS menu bar on 1 screen</text>
-                  <text x="796" y="190" class="t-line">External links open in browser</text>
+                  <text x="796" y="158" class="t-line">Zero menu bar, 1 or 2 screens</text>
+                  <text x="796" y="190" class="t-line">Native live-demo laser overlay</text>
                   <text x="796" y="228" class="t-note">Cmd+Tab restores OS chrome</text>
                 </g>
               </g>
@@ -84,6 +109,7 @@
       <!-- Slide 3: Asymmetric Two-Zone Argument Spread -->
       <section
         class="slide"
+        data-chapter="Architecture"
         data-part="Grammar"
         data-title="Every visual choice carries meaning"
         data-notes="The default slide layout is an asymmetric two-zone monograph spread: primary argument on the left (64fr), quiet scholar margin on the right (26fr)."
@@ -99,13 +125,14 @@
         </div>
         <aside class="z-margin s0">
           <p class="a-fade" style="--d:0.32s"><strong>No decorative chrome.</strong> No cards, no drop shadows, no pills, no uppercase tracked eyebrows, and no em dashes.</p>
-          <p class="margin-fn a-fade" style="--d:0.44s">See <code>docs/DESIGN.md</code> and <code>references/decks/diagrams/</code> for the complete visual vocabulary and ten diagram archetypes.</p>
+          <p class="margin-fn a-fade" style="--d:0.44s">See <code>docs/DESIGN.md</code> and <code>references/decks/diagrams/</code> for the complete visual vocabulary and diagram archetypes.</p>
         </aside>
       </section>
 
       <!-- Slide 4: Monumental Section Break -->
       <section
         class="slide is-wide"
+        data-chapter="none"
         data-part="Breather"
         data-title="Draw the mechanism. Let it move."
         data-notes="Use monumental typographic breaks between dense technical sections so the room has room to breathe."
@@ -118,13 +145,60 @@
         </div>
       </section>
 
-      <!-- Slide 5: Full-Bleed Embedded Webpage (Live Demo) -->
+      <!-- Slide 5: Research Findings (Click-to-zoom figure + Longhand conversation + Footnotes & clickable citation) -->
+      <section
+        class="slide is-wide"
+        data-chapter="Research"
+        data-part="Research"
+        data-title="Research figures, traces, and citations"
+        data-notes="Click the chart figure directly to FLIP-zoom it full-screen (synced from Presenter Console to Audience Stage). Click the citation in the floating footnote to jump straight to the Appendix References slide, then return with Alt+Left."
+      >
+        <div class="z-main s0">
+          <h2 class="a-rise" style="--d:0.05s">Inspect figures live and cite straight to backup<sup class="fn-ref">1</sup></h2>
+          <div class="research-grid a-rise" style="--d:0.16s">
+            <figure class="research-fig">
+              <img
+                class="fig-img"
+                alt="Scaling curve comparing synchronous presenter sync latency versus geometry-locked projection drift across display resolutions."
+                src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 360'%3E%3Crect width='640' height='360' fill='%23f4f9f6'/%3E%3Cg stroke='%23c8d6ce' stroke-width='1'%3E%3Cline x1='74' y1='52' x2='604' y2='52'/%3E%3Cline x1='74' y1='116' x2='604' y2='116'/%3E%3Cline x1='74' y1='180' x2='604' y2='180'/%3E%3Cline x1='74' y1='244' x2='604' y2='244'/%3E%3Cline x1='74' y1='300' x2='604' y2='300' stroke='%23111d16' stroke-width='1.5'/%3E%3Cline x1='74' y1='42' x2='74' y2='300' stroke='%23111d16' stroke-width='1.5'/%3E%3C/g%3E%3Ctext x='74' y='28' font-family='Georgia,serif' font-size='16' font-weight='600' fill='%23111d16'%3EProjection pointer drift across output resolutions (px)%3C/text%3E%3Cpolyline fill='none' stroke='%23b5241e' stroke-width='2.5' stroke-dasharray='6 5' points='96,236 226,184 374,118 564,66'/%3E%3Cpolyline fill='none' stroke='%231f5a78' stroke-width='3' points='96,292 226,290 374,289 564,288'/%3E%3Cg fill='%23b5241e'%3E%3Ccircle cx='96' cy='236' r='4.5'/%3E%3Ccircle cx='226' cy='184' r='4.5'/%3E%3Ccircle cx='374' cy='118' r='4.5'/%3E%3Ccircle cx='564' cy='66' r='4.5'/%3E%3C/g%3E%3Cg fill='%231f5a78'%3E%3Ccircle cx='96' cy='292' r='4.5'/%3E%3Ccircle cx='226' cy='290' r='4.5'/%3E%3Ccircle cx='374' cy='289' r='4.5'/%3E%3Ccircle cx='564' cy='288' r='4.5'/%3E%3C/g%3E%3Cg font-family='monospace' font-size='12' fill='%233d4e44'%3E%3Ctext x='64' y='304' text-anchor='end'%3E0%3C/text%3E%3Ctext x='64' y='248' text-anchor='end'%3E12%3C/text%3E%3Ctext x='64' y='184' text-anchor='end'%3E24%3C/text%3E%3Ctext x='64' y='120' text-anchor='end'%3E36%3C/text%3E%3Ctext x='64' y='56' text-anchor='end'%3E48%3C/text%3E%3Ctext x='96' y='322' text-anchor='middle'%3E1280x720%3C/text%3E%3Ctext x='226' y='322' text-anchor='middle'%3E1440x900%3C/text%3E%3Ctext x='374' y='322' text-anchor='middle'%3E1920x1080%3C/text%3E%3Ctext x='564' y='322' text-anchor='middle'%3E2560x1440%3C/text%3E%3C/g%3E%3Ctext x='146' y='96' font-family='Georgia,serif' font-size='13' fill='%23b5241e'%3EUnconstrained preview (44 px drift)%3C/text%3E%3Ctext x='350' y='274' font-family='Georgia,serif' font-size='13' font-weight='600' fill='%231f5a78'%3EGeometry-locked preview (%E2%89%A4 2 px)%3C/text%3E%3C/svg%3E"
+              />
+              <figcaption>Click the figure to zoom full-screen (synced from Presenter Console). Press any key or click again to dismiss.</figcaption>
+            </figure>
+
+            <div class="conv" aria-label="Sample agent evaluation transcript">
+              <div class="conv-msg conv-msg--system">
+                <div class="conv-role"><span>System</span><span class="conv-model">eval-harness</span></div>
+                <div class="conv-body"><p>Verify pointer alignment after resizing the projector stage.</p></div>
+              </div>
+              <div class="conv-msg conv-msg--user">
+                <div class="conv-role"><span>User</span><span class="conv-model">speaker</span></div>
+                <div class="conv-body"><p>Circle the bottleneck node at <code>1920x1080</code> from the laptop console.</p></div>
+              </div>
+              <div class="conv-msg conv-msg--assistant">
+                <div class="conv-role"><span>Assistant</span><span class="conv-model">deckstage-runtime</span></div>
+                <div class="conv-body"><p>Locked preview canvas to <code>1920x1080</code> via <code>geom</code> sync. Measured drift: <code>1.4 px</code>.</p></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <footer class="slide-footnotes" aria-label="Slide footnotes">
+          <div class="slide-footnotes-slot">
+            <p><sup class="fn-ref">1</sup> Click-to-zoom, appendix counters, numeric Q&amp;A jump, and 2x PNG copy adapt patterns from <a class="cite-link" href="#ref-lambert2026">Lambert (2026)</a>.</p>
+          </div>
+          <div class="slide-footnotes-slot slide-footnotes-slot--right">
+            <p>Press <code>Shift+C</code> to copy a 2x PNG</p>
+          </div>
+        </footer>
+      </section>
+
+      <!-- Slide 6: Full-Bleed Embedded Webpage (Live Demo) -->
       <section
         class="slide is-embed"
         data-hide-progress
+        data-chapter="Live Stage"
         data-part="Live Embed"
         data-title="Flea Circus Live"
-        data-notes="Full-bleed interactive webpage embedded directly inside the deck. Lazy-loads on arrival, shows a static card in Overview and PDF print, and lets you interact freely. Hover the top-right corner (or press Cmd+[ / Cmd+] in DeckStage) to step to the next slide even after clicking inside the page."
+        data-notes="Full-bleed interactive webpage embedded directly inside the deck. Lazy-loads on arrival, shows a static card in Overview and PDF print, recovers keyboard focus cleanly, and lets you escape with Cmd+[ / Cmd+] in DeckStage."
       >
         <div class="embed-placeholder" aria-hidden="true">
           <p class="embed-placeholder-title">Flea Circus Live</p>
@@ -139,12 +213,13 @@
         ></iframe>
       </section>
 
-      <!-- Slide 6: Two-Column Closing Spread -->
+      <!-- Slide 7: Two-Column Closing Spread -->
       <section
         class="slide is-wide"
+        data-chapter="Live Stage"
         data-part="Closing"
         data-title="Ready for the stage"
-        data-notes="Two-column closing spread with a 2-step reveal: left column on entry, right column on click."
+        data-notes="Two-column closing spread with a 2-step reveal: left column on entry, right column on click. This is the final main slide (7 / 7); the next slide is a data-appendix backup slide."
       >
         <div class="z-main">
           <span class="fragment f1"></span>
@@ -153,22 +228,47 @@
             <div class="s0">
               <h3 class="col-head a-rise" style="--d:0.08s">In any browser</h3>
               <ul class="ledger-list is-primary a-rise" style="--d:0.18s">
-                <li>Hover the top-right corner (or press m) for the Stage Menu.</li>
-                <li>Press o for Overview, w for synced Presenter Console.</li>
-                <li>Embed live full-bleed web apps with <code>.slide.is-embed</code>.</li>
-                <li>Print to PDF for crisp 16:9 handouts.</li>
+                <li>Press <code>l</code>, <code>d</code>, <code>h</code>, <code>i</code> for laser, pen, highlighter, and spotlight.</li>
+                <li>Type slide digits (e.g. <code>5</code> + <code>Enter</code>) for Q&amp;A jumps; <code>Up</code>/<code>Down</code> skip whole slides.</li>
+                <li>Press <code>Shift+C</code> to copy any slide as a 2x retina PNG with ink.</li>
+                <li>Hover top-right (or press <code>m</code>) for the Stage Menu; <code>o</code> for Overview.</li>
               </ul>
             </div>
             <div class="st s1">
               <h3 class="col-head a-rise" style="--d:0.08s">On macOS with DeckStage</h3>
               <ul class="ledger-list is-primary a-rise" style="--d:0.18s">
                 <li>Double-click <code>DeckStage.app</code> for the GUI launcher and recent decks.</li>
-                <li>Hover the top-right corner (or press Cmd+K) for the floating Stage Bar.</li>
-                <li>Use Cmd+[ and Cmd+] to change slides even inside embedded iframes.</li>
-                <li>Press Cmd+Tab to switch apps and jump right back.</li>
+                <li>Hover top-right (or press <code>Cmd+K</code>) for the floating Stage Bar.</li>
+                <li>Use <code>Ctrl+Option+L/D/I/B</code> for native live-demo overlays over any app.</li>
+                <li>Display sleep prevention and HDMI hot-plug recovery run automatically.</li>
               </ul>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- Slide 8: Appendix & References (Excluded from main slide count; keeps progress bar at 100%) -->
+      <section
+        class="slide is-wide"
+        data-appendix
+        data-chapter="Appendix"
+        data-part="Appendix"
+        data-title="References and geometry derivation"
+        data-notes="Marked data-appendix so the deck reports 7 main slides and pins the progress hairline at 100% through all Q&A backup slides. Press Alt+Left after a citation jump to return to the citing slide."
+      >
+        <div class="z-main s0">
+          <h2 class="a-rise" style="--d:0.05s">References and backup derivation</h2>
+          <div class="math-display a-rise" style="--d:0.14s" aria-label="Normalized stage coordinate mapping equation">
+            <span class="math-inner">x_stage = clamp((x_client - x_deck) / W_deck, 0, 1)  |  Delta_px = max(|x_aud * W_aud - x_pr * W_stage|, |y_aud * H_aud - y_pr * H_stage|) &lt;= 2.0 px  forall (W_aud, H_aud) in R^2_+</span>
+          </div>
+          <ol class="ref-list a-rise" style="--d:0.24s">
+            <li class="ref-item" id="ref-lambert2026">
+              <strong>Lambert, N. (2026).</strong> <em>Colloquium: Markdown-first HTML presentations for technical and research talks.</em> Appendix slide counting, FLIP figure zoom, numeric jump, iframe focus recovery, and client-side 2x PNG slide export.
+            </li>
+            <li class="ref-item" id="ref-tufte2006">
+              <strong>Tufte, E. R. (2006).</strong> <em>Beautiful Evidence.</em> Graphics Press. Asymmetric editorial spreads, quiet hairline typography, and zero decorative chartjunk on stage.
+            </li>
+          </ol>
         </div>
       </section>
     </main>

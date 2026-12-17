@@ -1,6 +1,9 @@
 /* DeckStage Longhand Web Deck Runtime
    Zero-dependency engine: causal click steps, visual miniature Overview (o), synced Presenter Console (w / ?presenter=1),
-   multi-video autoplay/poster management, BroadcastChannel + localStorage + native WKWebView (deckSync) bridge. */
+   projector-matched geometry lock, Laser + group-fading ink (l), calligraphic Pen (d), Highlighter (h), Spotlight + DOM snap (i),
+   Black Curtain (b / .), Appendix slides, Click-to-zoom figures (synced), Numeric Q&A jump, Two-axis arrows,
+   Iframe keyboard relay & focus recovery, Copy Slide as 2x PNG (Shift+C), Citations, Auto-fit display math,
+   Chapter bar & agenda highlight, multi-video playback, full-bleed embeds, and native WKWebView (deckSync) bridge. */
 
 ;(() => {
   document.documentElement.classList.add('js')
@@ -8,6 +11,8 @@
   if (!deck) return
   const slides = Array.from(deck.querySelectorAll(':scope > .slide'))
   if (!slides.length) return
+
+  deck.setAttribute('tabindex', '-1')
 
   // Auto-mount chrome UI if the HTML document only declared <main id="deck">
   function ensureEl(id, html, parent = document.body, position = 'beforeend') {
@@ -19,12 +24,39 @@
     return el
   }
 
+  // Appendix / Backup slide detection
+  const isAppendixSlide = (i) => Boolean(slides[i] && 'appendix' in slides[i].dataset)
+  const nonAppendixCount = slides.filter((s) => !('appendix' in s.dataset)).length
+  const mainSlides = nonAppendixCount > 0 ? nonAppendixCount : slides.length
+
+  function formatSlidePos(i, { dot = false } = {}) {
+    let text
+    if (mainSlides < slides.length) {
+      text = isAppendixSlide(i) ? `Slide ${i + 1} / ${mainSlides} (Appendix)` : `Slide ${i + 1} / ${mainSlides}`
+    } else {
+      text = `Slide ${i + 1} of ${slides.length}`
+    }
+    return dot ? `${text}.` : text
+  }
+
   const progressTrack = ensureEl(
     'progressTrack',
     '<div class="progress-track" id="progressTrack" aria-hidden="true"></div>',
     document.body,
     'afterbegin',
   )
+  const stageSpotlight = ensureEl(
+    'stageSpotlight',
+    '<div class="stage-spotlight" id="stageSpotlight" aria-hidden="true"><div class="stage-spot-hole" id="stageSpotHole"></div></div>',
+    deck,
+    'beforeend',
+  )
+  const stageSpotHole = document.getElementById('stageSpotHole')
+  const stageHi = ensureEl('stageHi', '<canvas class="stage-hi" id="stageHi" aria-hidden="true"></canvas>', deck, 'beforeend')
+  const stageInk = ensureEl('stageInk', '<canvas class="stage-ink" id="stageInk" aria-hidden="true"></canvas>', deck, 'beforeend')
+  const stageCurtain = ensureEl('stageCurtain', '<div class="stage-curtain" id="stageCurtain" aria-hidden="true"></div>')
+  const stageToast = ensureEl('stageToast', '<div class="stage-toast" id="stageToast" aria-live="polite" aria-atomic="true"></div>')
+
   const notesDrawer = ensureEl(
     'notesDrawer',
     '<aside class="notes-drawer" id="notesDrawer" aria-label="Presenter notes" hidden><strong>Speaker notes.</strong> <span id="notesText"></span></aside>',
@@ -33,28 +65,55 @@
     'presenterShell',
     `<section class="pr-shell" id="presenterShell" aria-label="Presenter console" hidden>
       <header class="pr-bar">
-        <p class="pr-pos"><strong id="prPos">Slide 1 of ${slides.length}</strong> <span id="prStep"></span> <span id="prTitle"></span></p>
+        <p class="pr-pos"><strong id="prPos">${formatSlidePos(0)}</strong> <span id="prStep"></span> <span id="prTitle"></span></p>
         <div class="pr-timer-group">
           <span class="pr-clock" id="prClock">00:00</span>
           <button type="button" class="word-btn" id="prTimerToggle">Start</button>
           <button type="button" class="word-btn" id="prTimerReset">Reset</button>
+          <span class="pr-wall-clock" id="prWallClock" title="Current wall-clock time"></span>
           <span class="pr-sync" id="prSync">Waiting for audience window</span>
         </div>
         <div class="pr-actions">
           <button type="button" class="word-btn" id="prPrev">Prev</button>
           <button type="button" class="word-btn" id="prNext">Next</button>
           <button type="button" class="word-btn" id="prReplay">Replay<kbd>r</kbd></button>
+          <button type="button" class="word-btn" id="prCopyPng" title="Copy current slide as 2x PNG (Shift+C)">Copy PNG<kbd>⇧C</kbd></button>
           <button type="button" class="word-btn" id="prTheme"><span id="prThemeWord">Dark</span><kbd>t</kbd></button>
           <button type="button" class="word-btn" id="prOpenAudience">Audience</button>
         </div>
       </header>
+      <div class="pr-toolstrip" id="prToolstrip" role="toolbar" aria-label="Stage annotation tools">
+        <div class="pr-tool-group">
+          <button type="button" class="pr-tool-btn" id="prToolLaser" data-tool="laser" aria-pressed="false">Laser<kbd>l</kbd></button>
+          <button type="button" class="pr-tool-btn" id="prToolPen" data-tool="pen" aria-pressed="false">Pen<kbd>d</kbd></button>
+          <button type="button" class="pr-tool-btn" id="prToolHighlighter" data-tool="highlighter" aria-pressed="false">Highlight<kbd>h</kbd></button>
+          <button type="button" class="pr-tool-btn" id="prToolSpotlight" data-tool="spotlight" aria-pressed="false">Spot<kbd>i</kbd></button>
+          <span class="pr-sep" aria-hidden="true"></span>
+          <button type="button" class="pr-swatch" data-color="1" style="--swatch-color: var(--alert)" aria-pressed="true" aria-label="Crimson ink (1)" title="Crimson (1)"></button>
+          <button type="button" class="pr-swatch" data-color="2" style="--swatch-color: var(--data-2)" aria-pressed="false" aria-label="Fjord ink (2)" title="Fjord (2)"></button>
+          <button type="button" class="pr-swatch" data-color="3" style="--swatch-color: var(--data-3)" aria-pressed="false" aria-label="Ochre ink (3)" title="Ochre (3)"></button>
+          <button type="button" class="pr-swatch" data-color="4" style="--swatch-color: var(--ink)" aria-pressed="false" aria-label="Primary ink (4)" title="Ink (4)"></button>
+          <span class="pr-sep" aria-hidden="true"></span>
+          <button type="button" class="pr-tool-btn" id="prToolUndo">Undo<kbd>⌘Z</kbd></button>
+          <button type="button" class="pr-tool-btn" id="prToolClear">Clear<kbd>x</kbd></button>
+          <button type="button" class="pr-tool-btn is-curtain" id="prToolCurtain" aria-pressed="false">Curtain<kbd>b</kbd></button>
+        </div>
+        <div class="pr-tool-right">
+          <span class="pr-native-warn" id="prNativeWarn" hidden></span>
+          <span class="pr-curtain-banner" id="prCurtainBanner" hidden>Curtain on, audience blacked out (b / .)</span>
+          <span class="pr-hint" id="prToolHint">Shift+drag: arrow, Opt+drag: box, Esc: off</span>
+        </div>
+      </div>
       <div class="pr-stage">
         <div class="pr-pane">
           <div class="pr-pane-head"><strong>Current slide</strong><span id="prCurMeta"></span></div>
-          <div class="pr-viewport is-current" id="prCurViewport"></div>
+          <div class="pr-viewport is-current" id="prCurViewport">
+            <div class="pr-curtain-veil" id="prCurtainVeil" hidden><span>Audience screen blacked out</span></div>
+            <div class="pr-capture" id="prCapture" aria-hidden="true"></div>
+          </div>
         </div>
         <div class="pr-pane">
-          <div class="pr-pane-head"><strong>Next slide</strong><span id="prNextMeta"></span></div>
+          <div class="pr-pane-head"><strong id="prNextLabel">Next slide</strong><span id="prNextMeta"></span></div>
           <div class="pr-viewport" id="prNextViewport"></div>
         </div>
       </div>
@@ -86,12 +145,13 @@
         <button type="button" class="sm-btn" id="smToggle" aria-expanded="false" aria-controls="stageMenuPanel" aria-keyshortcuts="m">Menu</button>
       </div>
       <div class="stage-menu-panel" id="stageMenuPanel" role="menu" hidden>
-        <p class="sm-head"><strong id="smPos">Slide 1 of ${slides.length}</strong></p>
+        <p class="sm-head"><strong id="smPos">${formatSlidePos(0)}</strong></p>
         <button type="button" class="sm-item" role="menuitem" id="smOverview"><span>Overview</span><kbd>o</kbd></button>
         <button type="button" class="sm-item" role="menuitem" id="smPresenter"><span>Presenter Console</span><kbd>w</kbd></button>
         <button type="button" class="sm-item" role="menuitem" id="smNotes"><span>Speaker Notes</span><kbd>s</kbd></button>
         <button type="button" class="sm-item" role="menuitem" id="smTheme"><span id="smThemeWord">Dark theme</span><kbd>t</kbd></button>
         <button type="button" class="sm-item" role="menuitem" id="smReplay"><span>Replay slide</span><kbd>r</kbd></button>
+        <button type="button" class="sm-item" role="menuitem" id="smCopyPng"><span>Copy slide PNG</span><kbd>⇧C</kbd></button>
         <button type="button" class="sm-item" role="menuitem" id="smFull"><span id="smFullWord">Fullscreen</span><kbd>f</kbd></button>
         <hr class="sm-divider" id="smEmbedDiv" hidden />
         <button type="button" class="sm-item" role="menuitem" id="smMenuReload" hidden><span>Reload embedded page</span></button>
@@ -105,10 +165,11 @@
       <div class="ov-inner">
         <header class="ov-bar">
           <p class="ov-where">
-            <span class="ov-pos" id="ovPos">Slide 1 of ${slides.length}.</span> <span id="ovTitle"></span>
+            <span class="ov-pos" id="ovPos">${formatSlidePos(0, { dot: true })}</span> <span id="ovTitle"></span>
             <span class="ov-keys">Arrow keys choose a slide and Enter opens it. <kbd>r</kbd> replays a slide. <kbd>w</kbd> opens presenter view. <kbd>o</kbd> or <kbd>Escape</kbd> closes.</span>
           </p>
           <div class="ov-actions">
+            <button type="button" class="word-btn" id="ovCopyPng" aria-keyshortcuts="Shift+C">Copy PNG<kbd>⇧C</kbd></button>
             <button type="button" class="word-btn" id="ovPresenter" aria-keyshortcuts="w">Presenter<kbd>w</kbd></button>
             <button type="button" class="word-btn" id="ovNotes" aria-pressed="false" aria-keyshortcuts="s">Notes<kbd>s</kbd></button>
             <button type="button" class="word-btn" id="ovTheme" aria-keyshortcuts="t"><span id="ovThemeWord">Dark</span><kbd>t</kbd></button>
@@ -121,6 +182,8 @@
     </dialog>`,
   )
 
+  const hiCtx = stageHi.getContext('2d')
+  const inkCtx = stageInk.getContext('2d')
   const notesText = document.getElementById('notesText')
   const ovGrid = document.getElementById('ovGrid')
   const ovPos = document.getElementById('ovPos')
@@ -132,24 +195,40 @@
   const ovFullWord = document.getElementById('ovFullWord')
   const ovClose = document.getElementById('ovClose')
   const ovPresenter = document.getElementById('ovPresenter')
+  const ovCopyPng = document.getElementById('ovCopyPng')
   const prPos = document.getElementById('prPos')
   const prStep = document.getElementById('prStep')
   const prTitle = document.getElementById('prTitle')
   const prClock = document.getElementById('prClock')
+  const prWallClock = document.getElementById('prWallClock')
   const prTimerToggle = document.getElementById('prTimerToggle')
   const prTimerReset = document.getElementById('prTimerReset')
   const prSync = document.getElementById('prSync')
   const prPrev = document.getElementById('prPrev')
   const prNext = document.getElementById('prNext')
   const prReplay = document.getElementById('prReplay')
+  const prCopyPng = document.getElementById('prCopyPng')
   const prTheme = document.getElementById('prTheme')
   const prThemeWord = document.getElementById('prThemeWord')
   const prOpenAudience = document.getElementById('prOpenAudience')
   const prCurViewport = document.getElementById('prCurViewport')
   const prNextViewport = document.getElementById('prNextViewport')
+  const prNextLabel = document.getElementById('prNextLabel')
   const prCurMeta = document.getElementById('prCurMeta')
   const prNextMeta = document.getElementById('prNextMeta')
   const prNotes = document.getElementById('prNotes')
+  const prCapture = document.getElementById('prCapture')
+  const prCurtainVeil = document.getElementById('prCurtainVeil')
+  const prCurtainBanner = document.getElementById('prCurtainBanner')
+  const prNativeWarn = document.getElementById('prNativeWarn')
+  const prToolLaser = document.getElementById('prToolLaser')
+  const prToolPen = document.getElementById('prToolPen')
+  const prToolHighlighter = document.getElementById('prToolHighlighter')
+  const prToolSpotlight = document.getElementById('prToolSpotlight')
+  const prToolUndo = document.getElementById('prToolUndo')
+  const prToolClear = document.getElementById('prToolClear')
+  const prToolCurtain = document.getElementById('prToolCurtain')
+  const prSwatches = Array.from(document.querySelectorAll('.pr-swatch'))
   const stageMenuPanel = document.getElementById('stageMenuPanel')
   const smToggle = document.getElementById('smToggle')
   const smPos = document.getElementById('smPos')
@@ -164,6 +243,7 @@
   const smTheme = document.getElementById('smTheme')
   const smThemeWord = document.getElementById('smThemeWord')
   const smReplay = document.getElementById('smReplay')
+  const smCopyPng = document.getElementById('smCopyPng')
   const smFull = document.getElementById('smFull')
   const smFullWord = document.getElementById('smFullWord')
   const smEmbedDiv = document.getElementById('smEmbedDiv')
@@ -179,6 +259,7 @@
   const isPresenter = params.has('presenter') || Boolean(window.__DECKSTAGE_PRESENTER__)
   const isNativeStage = params.get('stage') === 'native' || Boolean(window.__DECKSTAGE__)
   const deckId = deck.dataset.deckId || location.pathname || 'default'
+  const imageZoomEnabled = deck.dataset.imageZoom !== 'false'
 
   if (isNativeStage) {
     document.documentElement.classList.add('is-native-stage')
@@ -188,55 +269,1805 @@
   if (isPresenter) {
     document.documentElement.classList.add('is-presenter')
     presenterShell.hidden = false
-    prCurViewport.appendChild(deck)
+    prCurViewport.insertBefore(deck, prCurViewport.firstChild)
     document.title = 'Presenter: ' + document.title
   }
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 
-  // Cross-window sync (BroadcastChannel + localStorage + native WKWebView deckSync bridge)
-  const tabId = Math.random().toString(36).slice(2)
-  const SYNC_KEY = `deckstage:sync:${deckId}`
-  const THEME_KEY = `deckstage:theme:${deckId}`
-  const bc = typeof BroadcastChannel === 'function' ? new BroadcastChannel(`deckstage:${deckId}`) : null
-  let applyingRemote = false
+  // Stable slide IDs: derive deterministic slugs independent of numeric index so per-slide ink stays anchored.
+  const usedSlideIds = new Set()
+  const slideIds = slides.map((s, i) => {
+    let base = s.dataset.id
+    if (!base) {
+      const raw = (s.dataset.title || s.dataset.part || `slide-${i + 1}`)
+        .toLowerCase()
+        .replace(/['’]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+      base = raw || `slide-${i + 1}`
+    }
+    let id = base
+    let n = 2
+    while (usedSlideIds.has(id)) id = `${base}-${n++}`
+    usedSlideIds.add(id)
+    s.dataset.id = id
+    return id
+  })
 
-  function markSynced() {
-    if (prSync) {
-      prSync.textContent = 'Synced'
+  // Chapter discovery (data-chapter preferred, fallback to repeated data-part; data-chapter="none" excluded)
+  const hasExplicitChapters = slides.some((s) => s.dataset.chapter && s.dataset.chapter !== 'none')
+  const partCounts = new Map()
+  slides.forEach((s) => {
+    if (s.dataset.chapter === 'none') return
+    if (s.dataset.part) partCounts.set(s.dataset.part, (partCounts.get(s.dataset.part) || 0) + 1)
+  })
+  const hasGroupedParts = Array.from(partCounts.values()).some((c) => c > 1)
+
+  function chapterNameOf(slide) {
+    if (!slide) return null
+    if (slide.dataset.chapter === 'none') return null
+    if (slide.dataset.chapter) return slide.dataset.chapter
+    if (hasExplicitChapters) return null
+    if (hasGroupedParts && slide.dataset.part) return slide.dataset.part
+    return null
+  }
+
+  const chapters = []
+  const slideChapterIdx = slides.map((s, i) => {
+    const name = chapterNameOf(s)
+    if (!name) return -1
+    const last = chapters[chapters.length - 1]
+    if (last && last.title === name && last.end === i - 1) {
+      last.end = i
+      return chapters.length - 1
+    }
+    const existingIdx = chapters.findIndex((c) => c.title === name)
+    if (existingIdx >= 0 && chapters[existingIdx].end === i - 1) {
+      chapters[existingIdx].end = i
+      return existingIdx
+    }
+    chapters.push({ title: name, start: i, end: i, isAppendix: isAppendixSlide(i) })
+    return chapters.length - 1
+  })
+
+  // Optional quiet Chapter Bar (enabled via data-chapter-bar on #deck or <html>)
+  const wantChapterBar =
+    ('chapterBar' in deck.dataset || 'chapterBar' in document.documentElement.dataset) &&
+    chapters.filter((c) => !c.isAppendix).length > 1
+  let chapterBar = null
+  let chapterBarItems = []
+  if (wantChapterBar && !isPresenter) {
+    chapterBar = ensureEl('chapterBar', '<nav class="chapter-bar" id="chapterBar" aria-label="Deck chapters"></nav>')
+    const mainChapters = chapters.filter((c) => !c.isAppendix)
+    chapterBarItems = mainChapters.map((ch) => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'chapter-bar-item'
+      const lbl = document.createElement('span')
+      lbl.className = 'chapter-bar-label'
+      lbl.textContent = ch.title
+      btn.appendChild(lbl)
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation()
+        go(ch.start, { cause: 'enter' })
+      })
+      chapterBar.appendChild(btn)
+      return { btn, ch }
+    })
+  }
+
+  // Geometry lock: audience broadcasts its real CSS stage size; presenter lays out both previews at that exact size.
+  let stageW = isPresenter ? 1280 : Math.round(deck.clientWidth) || window.innerWidth || 1280
+  let stageH = isPresenter ? 720 : Math.round(deck.clientHeight) || window.innerHeight || 720
+  let geomLocked = !isPresenter
+  let lastSentGeomW = 0
+  let lastSentGeomH = 0
+
+  function setStageGeomVars(w, h) {
+    document.documentElement.style.setProperty('--stage-w', `${w}px`)
+    document.documentElement.style.setProperty('--stage-h', `${h}px`)
+    document.documentElement.dataset.stageW = String(w)
+    document.documentElement.dataset.stageH = String(h)
+  }
+  setStageGeomVars(stageW, stageH)
+
+  function getAudienceGeom() {
+    const w = Math.round(deck.clientWidth) || window.innerWidth || 1280
+    const h = Math.round(deck.clientHeight) || window.innerHeight || 720
+    return { w, h }
+  }
+
+  function updateSyncBadge() {
+    if (!prSync) return
+    if (peerSeen) {
+      prSync.textContent = geomLocked ? `Synced ${stageW}x${stageH}` : 'Synced'
       prSync.classList.add('is-linked')
     }
   }
 
+  // Cross-window sync with monotonic per-sender seq deduplication and single-transport fast path.
+  const tabId = Math.random().toString(36).slice(2)
+  const SYNC_KEY = `deckstage:sync:${deckId}`
+  const THEME_KEY = `deckstage:theme:${deckId}`
+  const TIMER_KEY = `deckstage:timer:${deckId}`
+  const bc = typeof BroadcastChannel === 'function' ? new BroadcastChannel(`deckstage:${deckId}`) : null
+  const hasNativeSync = () => Boolean(window.webkit?.messageHandlers?.deckSync)
+  const FAST_TYPES = new Set(['ptr', 'ink', 'ink-remove', 'ink-snapshot', 'spotlight-el'])
+  const seenBySender = new Map()
+  let txSeq = 0
+  let applyingRemote = false
+  let peerSeen = false
+
+  function markSynced() {
+    peerSeen = true
+    updateSyncBadge()
+  }
+
+  function isDuplicateSeq(sender, seq) {
+    if (!sender || !Number.isInteger(seq)) return false
+    let rec = seenBySender.get(sender)
+    if (!rec) {
+      rec = { max: 0, seen: new Set() }
+      seenBySender.set(sender, rec)
+    }
+    if (rec.seen.has(seq)) return true
+    if (rec.max > 512 && seq <= rec.max - 512) return true
+    rec.seen.add(seq)
+    if (seq > rec.max) {
+      rec.max = seq
+      if (rec.seen.size > 600) {
+        const cutoff = rec.max - 512
+        for (const s of rec.seen) {
+          if (s <= cutoff) rec.seen.delete(s)
+        }
+      }
+    }
+    return false
+  }
+
   function postSync(payload) {
     if (applyingRemote) return
-    const msg = { ...payload, sender: tabId, ts: Date.now() }
+    const msg = { ...payload, sender: tabId, seq: ++txSeq, ts: Date.now() }
+    if (FAST_TYPES.has(msg.type)) {
+      if (hasNativeSync()) {
+        try { window.webkit.messageHandlers.deckSync.postMessage(msg) } catch {}
+      } else if (bc) {
+        try { bc.postMessage(msg) } catch {}
+      }
+      return
+    }
+    if (hasNativeSync()) {
+      try { window.webkit.messageHandlers.deckSync.postMessage(msg) } catch {}
+      return
+    }
     try { bc?.postMessage(msg) } catch {}
     try { localStorage.setItem(SYNC_KEY, JSON.stringify(msg)) } catch {}
-    try { window.webkit?.messageHandlers?.deckSync?.postMessage(msg) } catch {}
   }
+
+  function sendAudienceGeom(force = false) {
+    if (isPresenter) return
+    const g = getAudienceGeom()
+    stageW = g.w
+    stageH = g.h
+    setStageGeomVars(g.w, g.h)
+    if (!force && g.w === lastSentGeomW && g.h === lastSentGeomH) return
+    lastSentGeomW = g.w
+    lastSentGeomH = g.h
+    postSync({ type: 'geom', w: g.w, h: g.h })
+  }
+
+  function applyAudienceGeom(w, h) {
+    if (!isPresenter) return
+    const nw = Math.round(Number(w))
+    const nh = Math.round(Number(h))
+    if (!Number.isFinite(nw) || !Number.isFinite(nh) || nw < 320 || nh < 200) return
+    const changed = nw !== stageW || nh !== stageH || !geomLocked
+    stageW = nw
+    stageH = nh
+    geomLocked = true
+    if (changed) {
+      setStageGeomVars(stageW, stageH)
+      layoutPresenter()
+      resizeInkCanvases()
+      renderSpotlight()
+    }
+    updateSyncBadge()
+  }
+
+  // Inline perfect-freehand (Steve Ruiz, MIT) — variable-width pressure/velocity calligraphic stroke outline.
+  const PF_PI = Math.PI
+  const pfNeg = (a) => [-a[0], -a[1]]
+  const pfAdd = (a, b) => [a[0] + b[0], a[1] + b[1]]
+  const pfSub = (a, b) => [a[0] - b[0], a[1] - b[1]]
+  const pfMul = (a, n) => [a[0] * n, a[1] * n]
+  const pfPer = (a) => [a[1], -a[0]]
+  const pfDpr = (a, b) => a[0] * b[0] + a[1] * b[1]
+  const pfLen = (a) => Math.hypot(a[0], a[1])
+  const pfUni = (a) => {
+    const l = pfLen(a)
+    return l === 0 ? [0, 0] : [a[0] / l, a[1] / l]
+  }
+  const pfDist2 = (a, b) => {
+    const dx = a[0] - b[0]
+    const dy = a[1] - b[1]
+    return dx * dx + dy * dy
+  }
+  const pfDist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
+  const pfLrp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+  const pfPrj = (a, b, c) => [a[0] + b[0] * c, a[1] + b[1] * c]
+  const pfRot = (a, c, r) => {
+    const s = Math.sin(r)
+    const co = Math.cos(r)
+    const px = a[0] - c[0]
+    const py = a[1] - c[1]
+    return [px * co - py * s + c[0], px * s + py * co + c[1]]
+  }
+
+  function getStrokePoints(rawPoints, opts) {
+    const { streamline = 0.5, size = 16, last = false } = opts
+    if (!rawPoints.length) return []
+    const t = 0.15 + (1 - streamline) * 0.85
+    const pts = rawPoints.map((p) => [p[0], p[1], p[2] == null ? 0.5 : p[2]])
+    if (pts.length === 2) {
+      const lastPt = pts[1]
+      pts.pop()
+      for (let i = 1; i < 5; i++) {
+        pts.push([...pfLrp(pts[0], lastPt, i / 4), lastPt[2]])
+      }
+    }
+    if (pts.length === 1) {
+      pts.push([pts[0][0] + 0.01, pts[0][1] + 0.01, pts[0][2]])
+    }
+    const out = [{ point: [pts[0][0], pts[0][1]], pressure: pts[0][2] >= 0 ? pts[0][2] : 0.25, vector: [1, 1], distance: 0, runningLength: 0 }]
+    let hasReachedMinLen = false
+    let runningLength = 0
+    let prev = out[0]
+    const max = pts.length - 1
+    for (let i = 1; i < pts.length; i++) {
+      const point = last && i === max ? [pts[i][0], pts[i][1]] : pfLrp(prev.point, pts[i], t)
+      if (point[0] === prev.point[0] && point[1] === prev.point[1]) continue
+      const distance = pfDist(point, prev.point)
+      runningLength += distance
+      if (i < max && !hasReachedMinLen) {
+        if (runningLength < size) continue
+        hasReachedMinLen = true
+      }
+      prev = {
+        point,
+        pressure: pts[i][2] >= 0 ? pts[i][2] : 0.5,
+        vector: pfUni(pfSub(prev.point, point)),
+        distance,
+        runningLength,
+      }
+      out.push(prev)
+    }
+    out[0].vector = out[1]?.vector || [0, 0]
+    return out
+  }
+
+  function getStrokeRadius(size, thinning, pressure, easing) {
+    return size * easing(0.5 - thinning * (0.5 - pressure))
+  }
+
+  function getStrokeOutlinePoints(points, opts) {
+    const {
+      size = 16,
+      thinning = 0.5,
+      smoothing = 0.5,
+      simulatePressure = true,
+      easing = (t) => t,
+      taperStart = 0,
+      taperEnd = 0,
+      capStart = true,
+      capEnd = true,
+    } = opts
+    const totalLength = points[points.length - 1].runningLength
+    const ts = taperStart === false ? 0 : taperStart === true ? Math.max(size, totalLength) : taperStart
+    const te = taperEnd === false ? 0 : taperEnd === true ? Math.max(size, totalLength) : taperEnd
+    const minDistance = Math.pow(size * smoothing, 2)
+    const leftPts = []
+    const rightPts = []
+    let prevPressure = points.slice(0, 10).reduce((acc, curr) => {
+      let p = curr.pressure
+      if (simulatePressure) {
+        const sp = Math.min(1, curr.distance / size)
+        const rp = Math.min(1, 1 - sp)
+        p = Math.min(1, acc + (rp - acc) * (sp * 0.275))
+      }
+      return (acc + p) / 2
+    }, points[0].pressure)
+    let radius = getStrokeRadius(size, thinning, points[points.length - 1].pressure, easing)
+    let firstRadius = null
+    let prevVector = points[0].vector
+    let pl = points[0].point
+    let pr = pl
+    let tl = pl
+    let tr = pr
+    let isVeryShort = false
+
+    for (let i = 0; i < points.length; i++) {
+      let { pressure } = points[i]
+      const { point, vector, distance, runningLength } = points[i]
+      if (i < points.length - 1 && totalLength - runningLength < 2) continue
+      if (thinning) {
+        if (simulatePressure) {
+          const sp = Math.min(1, distance / size)
+          const rp = Math.min(1, 1 - sp)
+          pressure = Math.min(1, prevPressure + (rp - prevPressure) * (sp * 0.275))
+        }
+        radius = getStrokeRadius(size, thinning, pressure, easing)
+      } else {
+        radius = size / 2
+      }
+      if (firstRadius === null) firstRadius = radius
+      const sTap = runningLength < ts ? runningLength / ts : 1
+      const eTap = totalLength - runningLength < te ? (totalLength - runningLength) / te : 1
+      radius = Math.max(0.01, radius * Math.min(sTap, eTap))
+
+      const nextVector = (i < points.length - 1 ? points[i + 1] : points[i]).vector
+      const nextDpr = i < points.length - 1 ? pfDpr(vector, nextVector) : 1
+      const prevDpr = pfDpr(vector, prevVector)
+      const isPointSharpCorner = prevDpr < 0 && !isVeryShort
+      const isNextPointSharpCorner = nextDpr < 0
+
+      if (isPointSharpCorner || isNextPointSharpCorner) {
+        const offset = pfMul(pfPer(prevVector), radius)
+        for (let st = 0; st <= 1; st += 1 / 13) {
+          tl = pfRot(pfSub(point, offset), point, PF_PI * st)
+          leftPts.push(tl)
+          tr = pfRot(pfAdd(point, offset), point, PF_PI * -st)
+          rightPts.push(tr)
+        }
+        pl = tl
+        pr = tr
+        if (isNextPointSharpCorner) isVeryShort = true
+        continue
+      }
+      isVeryShort = false
+      if (i === points.length - 1) {
+        const offset = pfMul(pfPer(vector), radius)
+        leftPts.push(pfSub(point, offset))
+        rightPts.push(pfAdd(point, offset))
+        continue
+      }
+      const offset = pfMul(pfPer(pfLrp(nextVector, vector, nextDpr)), radius)
+      tl = pfSub(point, offset)
+      if (i <= 1 || pfDist2(pl, tl) > minDistance) {
+        leftPts.push(tl)
+        pl = tl
+      }
+      tr = pfAdd(point, offset)
+      if (i <= 1 || pfDist2(pr, tr) > minDistance) {
+        rightPts.push(tr)
+        pr = tr
+      }
+      prevPressure = pressure
+      prevVector = vector
+    }
+
+    const firstPt = points[0].point
+    const lastPt = points.length > 1 ? points[points.length - 1].point : pfAdd(points[0].point, [1, 1])
+    const startCap = []
+    const endCap = []
+    if (points.length === 1 || (totalLength < size * 0.5 && points.length < 4)) {
+      const r = firstRadius || size / 2
+      const dot = []
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * PF_PI * 2
+        dot.push([firstPt[0] + Math.cos(a) * r, firstPt[1] + Math.sin(a) * r])
+      }
+      return dot
+    }
+    if (ts === 0) {
+      if (capStart) {
+        for (let t = 1 / 13; t <= 1; t += 1 / 13) {
+          startCap.push(pfRot(rightPts[0], firstPt, PF_PI * t))
+        }
+      } else {
+        const cornersVector = pfSub(leftPts[0], rightPts[0])
+        const offsetA = pfMul(cornersVector, 0.5)
+        const offsetB = pfMul(cornersVector, 0.51)
+        startCap.push(pfSub(firstPt, offsetA), pfSub(firstPt, offsetB), pfAdd(firstPt, offsetB), pfAdd(firstPt, offsetA))
+      }
+    }
+    const direction = pfPer(pfNeg(points[points.length - 1].vector))
+    if (te === 0) {
+      if (capEnd) {
+        const start = pfPrj(lastPt, direction, radius)
+        for (let t = 1 / 29; t < 1; t += 1 / 29) {
+          endCap.push(pfRot(start, lastPt, PF_PI * 3 * t))
+        }
+      } else {
+        endCap.push(pfAdd(lastPt, pfMul(direction, radius)), pfAdd(lastPt, pfMul(direction, radius * 0.99)), pfSub(lastPt, pfMul(direction, radius * 0.99)), pfSub(lastPt, pfMul(direction, radius)))
+      }
+    }
+    return leftPts.concat(endCap, rightPts.reverse(), startCap)
+  }
+
+  function getFreehandOutline(rawPoints, opts) {
+    if (!rawPoints || !rawPoints.length) return []
+    return getStrokeOutlinePoints(getStrokePoints(rawPoints, opts), opts)
+  }
+
+  function fillOutline(ctx, outline) {
+    const len = outline.length
+    if (len < 3) return
+    ctx.beginPath()
+    let a = outline[0]
+    let b = outline[1]
+    ctx.moveTo(a[0], a[1])
+    for (let i = 1; i < len; i++) {
+      a = outline[i]
+      b = outline[(i + 1) % len]
+      ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    }
+    ctx.closePath()
+    ctx.fill()
+  }
+
+  // Palette resolver: hidden probe so light-dark() CSS tokens resolve to exact rgb() values.
+  const PALETTE_TOKENS = { 1: '--alert', 2: '--data-2', 3: '--data-3', 4: '--ink' }
+  const colorProbe = document.createElement('span')
+  colorProbe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;top:-9999px;left:-9999px;'
+  document.body.appendChild(colorProbe)
+  let colorCacheTheme = ''
+  let colorCache = {}
+
+  function resolveCssColor(varName) {
+    const th = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+    if (th !== colorCacheTheme) {
+      colorCacheTheme = th
+      colorCache = {}
+    }
+    if (!colorCache[varName]) {
+      colorProbe.style.color = `var(${varName})`
+      colorCache[varName] = getComputedStyle(colorProbe).color || '#b5241e'
+    }
+    return colorCache[varName]
+  }
+
+  function paletteColor(slot) {
+    return resolveCssColor(PALETTE_TOKENS[slot] || '--alert')
+  }
+
+  // Unified Tool state + Curtain + Ink/Laser/Spotlight state
+  let tool = { kind: 'off' }
+  let colorSlot = 1
+  let spotlightRadius = 0.14
+  let curtainOn = false
+  let lastDrawAt = 0
+
+  const FADE_HOLD_MS = 2000
+  const FADE_DUR_MS = 500
+  const LASER_TAIL_MS = 300
+  const LASER_WATCHDOG_MS = 1500
+  let persistentStrokes = []
+  const persistentById = new Map()
+  let fadingGroups = []
+  const fadingStrokeToGroup = new Map()
+  let laserPtr = { on: false, x: 0.5, y: 0.5, tail: [] }
+  let laserWatchdog = null
+  let spotState = { on: false, x: 0.5, y: 0.5, r: spotlightRadius, snap: null }
+  let activeStroke = null
+  let spotDownPt = null
+  let inkRaf = null
+  let pendingPtrFrame = null
+  let pendingExtendFrame = null
+  let toastTimer = null
+  let citeReturnIndex = -1
+  let activeCiteTargetEl = null
+
+  function currentSlideId() {
+    return slideIds[index]
+  }
+
+  function isInkTool(kind = tool.kind) {
+    return kind === 'laser' || kind === 'pen' || kind === 'highlighter'
+  }
+
+  function showToast(msg, { duration = 1200, actionLabel = '', onAction = null, soloOnly = false } = {}) {
+    if (!stageToast || curtainOn) return
+    if (!isPresenter && peerSeen) return
+    if (soloOnly && isPresenter) return
+    stageToast.innerHTML = ''
+    const span = document.createElement('span')
+    span.textContent = msg
+    stageToast.appendChild(span)
+    if (actionLabel && typeof onAction === 'function') {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'stage-toast-btn'
+      btn.textContent = actionLabel
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation()
+        hideToast()
+        onAction()
+      })
+      stageToast.appendChild(btn)
+      stageToast.classList.add('is-interactive')
+    } else {
+      stageToast.classList.remove('is-interactive')
+    }
+    stageToast.classList.add('is-visible')
+    clearTimeout(toastTimer)
+    toastTimer = setTimeout(hideToast, duration)
+  }
+
+  function hideToast() {
+    clearTimeout(toastTimer)
+    toastTimer = null
+    if (!stageToast) return
+    stageToast.classList.remove('is-visible', 'is-interactive')
+  }
+
+  function showSoloToast(msg) {
+    showToast(msg, { duration: 900, soloOnly: true })
+  }
+
+  function syncToolUI() {
+    const root = document.documentElement
+    root.dataset.tool = tool.kind
+    root.classList.toggle('is-tool-active', tool.kind !== 'off')
+    root.classList.toggle('is-tool-laser', tool.kind === 'laser')
+    root.classList.toggle('is-tool-pen', tool.kind === 'pen')
+    root.classList.toggle('is-tool-highlighter', tool.kind === 'highlighter')
+    root.classList.toggle('is-tool-spotlight', tool.kind === 'spotlight')
+    if (prToolLaser) prToolLaser.setAttribute('aria-pressed', tool.kind === 'laser' ? 'true' : 'false')
+    if (prToolPen) prToolPen.setAttribute('aria-pressed', tool.kind === 'pen' ? 'true' : 'false')
+    if (prToolHighlighter) prToolHighlighter.setAttribute('aria-pressed', tool.kind === 'highlighter' ? 'true' : 'false')
+    if (prToolSpotlight) prToolSpotlight.setAttribute('aria-pressed', tool.kind === 'spotlight' ? 'true' : 'false')
+    prSwatches.forEach((btn) => {
+      btn.setAttribute('aria-pressed', Number(btn.dataset.color) === colorSlot ? 'true' : 'false')
+    })
+    if (tool.kind !== 'off' && prCapture) {
+      prCapture.classList.remove('is-zoom-hover')
+    }
+  }
+
+  function setColorSlot(slot) {
+    if (slot < 1 || slot > 4) return
+    colorSlot = slot
+    syncToolUI()
+    const names = { 1: 'Crimson', 2: 'Fjord', 3: 'Ochre', 4: 'Ink' }
+    showSoloToast(`Ink ${slot}: ${names[slot]}`)
+  }
+
+  let queuedPtr = null
+  function cancelQueuedPtr() {
+    queuedPtr = null
+    if (pendingPtrFrame) {
+      cancelAnimationFrame(pendingPtrFrame)
+      pendingPtrFrame = null
+    }
+  }
+  function queuePtrBroadcast(payload) {
+    queuedPtr = payload
+    if (!pendingPtrFrame) {
+      pendingPtrFrame = requestAnimationFrame(() => {
+        pendingPtrFrame = null
+        if (queuedPtr) {
+          const msg = queuedPtr
+          queuedPtr = null
+          postSync(msg)
+        }
+      })
+    }
+  }
+
+  function clearLaserLocal(broadcast = true) {
+    cancelQueuedPtr()
+    const wasOn = laserPtr.on || laserPtr.tail.length > 0
+    laserPtr.on = false
+    laserPtr.tail = []
+    clearTimeout(laserWatchdog)
+    laserWatchdog = null
+    if (wasOn) requestInkDraw()
+    if (broadcast && wasOn) {
+      postSync({ type: 'ptr', tool: 'laser', pts: [], on: false })
+    }
+  }
+
+  function clearSpotlightLocal(broadcast = true) {
+    cancelQueuedPtr()
+    const wasOn = spotState.on || Boolean(spotState.snap)
+    spotState.on = false
+    spotState.snap = null
+    renderSpotlight()
+    if (broadcast && wasOn) {
+      postSync({ type: 'ptr', tool: 'spotlight', pts: [], on: false })
+      postSync({ type: 'spotlight-el', on: false })
+    }
+  }
+
+  function clearFadingGroups() {
+    fadingGroups = []
+    fadingStrokeToGroup.clear()
+    requestInkDraw()
+  }
+
+  function setTool(nextTool) {
+    const prev = tool.kind
+    if (prev === 'laser' && nextTool.kind !== 'laser') clearLaserLocal(true)
+    if (prev === 'spotlight' && nextTool.kind !== 'spotlight') clearSpotlightLocal(true)
+    if (nextTool.kind !== 'off' && zoomed) closeImageZoom(false, true)
+    clearSlideNumberBuffer()
+    tool = nextTool
+    syncToolUI()
+    if (tool.kind === 'spotlight') {
+      spotState.r = spotlightRadius
+      if (spotState.on) renderSpotlight()
+    }
+    if (tool.kind !== 'off') {
+      const labels = { laser: 'Laser + fading ink (l)', pen: 'Pen (d)', highlighter: 'Highlighter (h)', spotlight: 'Spotlight (i)' }
+      showSoloToast(labels[tool.kind] || tool.kind)
+    } else if (prev !== 'off') {
+      showSoloToast('Tools off')
+    }
+  }
+
+  function toggleTool(kind) {
+    if (tool.kind === kind) {
+      setTool({ kind: 'off' })
+    } else if (kind === 'laser') {
+      setTool({ kind: 'laser', latched: true })
+    } else if (kind === 'spotlight') {
+      setTool({ kind: 'spotlight', radius: spotlightRadius })
+    } else {
+      setTool({ kind })
+    }
+  }
+
+  function setCurtain(on, broadcast = true) {
+    curtainOn = Boolean(on)
+    document.documentElement.dataset.curtain = curtainOn ? 'on' : 'off'
+    if (curtainOn && zoomed) closeImageZoom(true, false)
+    if (stageCurtain && !isPresenter) {
+      stageCurtain.classList.toggle('is-on', curtainOn)
+    }
+    if (prCurtainVeil) prCurtainVeil.hidden = !curtainOn
+    if (prCurtainBanner) prCurtainBanner.hidden = !curtainOn
+    if (prToolCurtain) prToolCurtain.setAttribute('aria-pressed', curtainOn ? 'true' : 'false')
+    if (curtainOn) hideToast()
+    renderSpotlight()
+    if (broadcast) postSync({ type: 'curtain', on: curtainOn })
+  }
+
+  // Spotlight rendering (GPU-composited aperture inside #deck)
+  function renderSpotlight() {
+    if (!stageSpotlight || !stageSpotHole) return
+    const visible = spotState.on && !curtainOn
+    stageSpotlight.classList.toggle('is-on', visible)
+    if (!visible) return
+    const W = deck.clientWidth || stageW || 1280
+    const H = deck.clientHeight || stageH || 720
+    if (spotState.snap) {
+      const { x, y, w, h } = spotState.snap
+      stageSpotHole.classList.add('is-snapped')
+      stageSpotHole.style.width = `${Math.max(24, w * W)}px`
+      stageSpotHole.style.height = `${Math.max(24, h * H)}px`
+      stageSpotHole.style.transform = `translate3d(${x * W}px, ${y * H}px, 0)`
+    } else {
+      const d = Math.max(48, (spotState.r || spotlightRadius) * 2 * H)
+      stageSpotHole.classList.remove('is-snapped')
+      stageSpotHole.style.width = `${d}px`
+      stageSpotHole.style.height = `${d}px`
+      stageSpotHole.style.transform = `translate3d(${spotState.x * W - d / 2}px, ${spotState.y * H - d / 2}px, 0)`
+    }
+  }
+
+  function adjustSpotlightRadius(delta) {
+    spotlightRadius = Math.max(0.06, Math.min(0.42, spotlightRadius + delta))
+    if (tool.kind === 'spotlight') tool = { kind: 'spotlight', radius: spotlightRadius }
+    spotState.r = spotlightRadius
+    if (spotState.on && !spotState.snap) {
+      renderSpotlight()
+      postSync({ type: 'ptr', tool: 'spotlight', pts: [[spotState.x, spotState.y]], r: spotlightRadius, on: true })
+    }
+  }
+
+  const SNAP_SELECTOR = [
+    'figure',
+    '.two-col > *',
+    '.ledger-list > li',
+    '.conv',
+    '.conv-msg',
+    '.math-display',
+    '.katex-display',
+    'table',
+    'blockquote',
+    'pre',
+    'h1',
+    'h2',
+    '.dek',
+    '.punchline',
+    '.statement',
+    'img',
+    'svg g',
+    'svg rect.o-box',
+    'svg rect.o-box-a',
+    'svg rect.o-box-k',
+  ].join(',')
+
+  function isElementVisibleInSlide(el, slideEl) {
+    let cur = el
+    while (cur && cur !== slideEl) {
+      const cs = getComputedStyle(cur)
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.08) return false
+      cur = cur.parentElement
+    }
+    return true
+  }
+
+  function findSpotlightSnapTarget(clientX, clientY) {
+    const slideEl = slides[index]
+    if (!slideEl) return null
+    const dr = deck.getBoundingClientRect()
+    if (dr.width <= 0 || dr.height <= 0) return null
+    const candidates = slideEl.querySelectorAll(SNAP_SELECTOR)
+    let best = null
+    let bestArea = Infinity
+    let fallbackFigure = null
+    const slop = 6
+
+    for (const el of candidates) {
+      if (el.classList.contains('fragment')) continue
+      const r = el.getBoundingClientRect()
+      if (r.width < 12 || r.height < 12) continue
+      if (clientX < r.left - slop || clientX > r.right + slop || clientY < r.top - slop || clientY > r.bottom + slop) continue
+      const nw = r.width / dr.width
+      const nh = r.height / dr.height
+      const area = nw * nh
+      if (nw < 0.035 || nh < 0.035) continue
+      if (!isElementVisibleInSlide(el, slideEl)) continue
+      if (el.tagName === 'FIGURE' && area <= 0.92) {
+        fallbackFigure = r
+      }
+      if (area > 0.72) continue
+      if (area < bestArea) {
+        bestArea = area
+        best = r
+      }
+    }
+
+    const chosen = best || fallbackFigure
+    if (!chosen) return null
+    const padX = 0.012
+    const padY = 0.016
+    const x = Math.max(0, (chosen.left - dr.left) / dr.width - padX)
+    const y = Math.max(0, (chosen.top - dr.top) / dr.height - padY)
+    const x2 = Math.min(1, (chosen.right - dr.left) / dr.width + padX)
+    const y2 = Math.min(1, (chosen.bottom - dr.top) / dr.height + padY)
+    return { x, y, w: Math.max(0.04, x2 - x), h: Math.max(0.04, y2 - y) }
+  }
+
+  // Click-to-zoom dense research figures (FLIP zoom + Presenter-to-Audience sync)
+  let zoomed = null
+
+  function getZoomableImages(slideEl) {
+    if (!slideEl || !imageZoomEnabled) return []
+    return Array.from(slideEl.querySelectorAll('img')).filter((img) => {
+      if (img.closest('a, .stage-menu-zone, .no-zoom, .vid-wrap, .embed-placeholder')) return false
+      if (img.classList.contains('vid-poster-thumb') || img.classList.contains('vid-print-poster')) return false
+      return true
+    })
+  }
+
+  function imageContentRect(img, style) {
+    const box = img.getBoundingClientRect()
+    if (style.objectFit !== 'contain' || !img.naturalWidth || !img.naturalHeight) return box
+    const fit = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight)
+    const width = img.naturalWidth * fit
+    const height = img.naturalHeight * fit
+    const pos = (style.objectPosition || '50% 50%').split(' ')
+    const px = pos[0] || '50%'
+    const py = pos[1] || '50%'
+    const offsetX = (p, free) => (p.endsWith('%') ? (free * parseFloat(p)) / 100 : (parseFloat(p) || 0) * (box.width / (img.offsetWidth || 1)))
+    const offsetY = (p, free) => (p.endsWith('%') ? (free * parseFloat(p)) / 100 : (parseFloat(p) || 0) * (box.height / (img.offsetHeight || 1)))
+    return {
+      left: box.left + offsetX(px, box.width - width),
+      top: box.top + offsetY(py, box.height - height),
+      width,
+      height,
+    }
+  }
+
+  function findZoomableImageAtPoint(clientX, clientY) {
+    if (!imageZoomEnabled) return null
+    const slideEl = slides[index]
+    if (!slideEl) return null
+    const imgs = getZoomableImages(slideEl)
+    for (let i = 0; i < imgs.length; i++) {
+      const img = imgs[i]
+      if (!isElementVisibleInSlide(img, slideEl)) continue
+      const rect = imageContentRect(img, getComputedStyle(img))
+      if (rect.width <= 0 || rect.height <= 0) continue
+      if (clientX >= rect.left && clientX <= rect.left + rect.width && clientY >= rect.top && clientY <= rect.top + rect.height) {
+        return { img, imgIndex: i, rect }
+      }
+    }
+    return null
+  }
+
+  function openImageZoom(img, imgIndex, broadcast = true) {
+    if (!img) return
+    if (zoomed) closeImageZoom(true, false)
+    const style = getComputedStyle(img)
+    const rect = imageContentRect(img, style)
+    if (!rect.width || !rect.height) return
+
+    const overlay = document.createElement('div')
+    overlay.className = 'fig-zoom-overlay'
+    overlay.setAttribute('role', 'dialog')
+    overlay.setAttribute('aria-label', img.alt || 'Zoomed figure')
+
+    const clone = document.createElement('img')
+    clone.className = 'fig-zoom-image'
+    clone.src = img.currentSrc || img.src
+    clone.alt = img.alt || ''
+    Object.assign(clone.style, {
+      objectFit: style.objectFit,
+      objectPosition: style.objectPosition,
+      top: `${rect.top}px`,
+      left: `${rect.left}px`,
+      width: `${rect.width}px`,
+      height: `${rect.height}px`,
+    })
+
+    const dismiss = (e) => {
+      e.stopPropagation()
+      closeImageZoom(false, true)
+    }
+    overlay.addEventListener('click', dismiss)
+    clone.addEventListener('click', dismiss)
+
+    document.body.append(overlay, clone)
+    img.classList.add('fig-zoom-source')
+    zoomed = { img, imgIndex, overlay, clone }
+    document.documentElement.dataset.zoomed = 'on'
+
+    const margin = Math.min(window.innerWidth, window.innerHeight) * 0.045
+    const scale = Math.max(1, Math.min((window.innerWidth - 2 * margin) / rect.width, (window.innerHeight - 2 * margin) / rect.height))
+    const dx = window.innerWidth / 2 - (rect.left + rect.width / 2)
+    const dy = window.innerHeight / 2 - (rect.top + rect.height / 2)
+
+    clone.getBoundingClientRect()
+    overlay.classList.add('is-open')
+    clone.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`
+
+    if (broadcast) {
+      postSync({ type: 'zoom', slideId: currentSlideId(), imgIndex, open: true })
+    }
+  }
+
+  function closeImageZoom(immediate = false, broadcast = true) {
+    if (!zoomed) return
+    const { img, imgIndex, overlay, clone } = zoomed
+    zoomed = null
+    document.documentElement.dataset.zoomed = 'off'
+
+    let timer = null
+    const cleanup = () => {
+      clearTimeout(timer)
+      overlay.remove()
+      clone.remove()
+      img.classList.remove('fig-zoom-source')
+    }
+    if (immediate || reducedMotion.matches) {
+      cleanup()
+    } else {
+      overlay.classList.remove('is-open')
+      clone.style.transform = ''
+      clone.addEventListener('transitionend', cleanup, { once: true })
+      timer = setTimeout(cleanup, 360)
+    }
+    if (broadcast) {
+      postSync({ type: 'zoom', slideId: currentSlideId(), imgIndex, open: false })
+    }
+  }
+
+  if (imageZoomEnabled && !isPresenter) {
+    let hoveredZoomImg = null
+    document.addEventListener('mousemove', (e) => {
+      const hit =
+        !zoomed && tool.kind === 'off' && !curtainOn && !overview.open
+          ? findZoomableImageAtPoint(e.clientX, e.clientY)
+          : null
+      const nextImg = hit ? hit.img : null
+      if (nextImg === hoveredZoomImg) return
+      if (hoveredZoomImg) hoveredZoomImg.classList.remove('is-zoom-hover')
+      if (nextImg) nextImg.classList.add('is-zoom-hover')
+      hoveredZoomImg = nextImg
+    })
+  }
+  window.addEventListener('resize', () => {
+    if (zoomed) closeImageZoom(true, false)
+  })
+
+  // Auto-fitting display math (.katex-display, .math-display)
+  function fitDisplayMath(root = slides[index]) {
+    if (!root) return
+    root.querySelectorAll('.katex-display, .math-display').forEach((block) => {
+      const inner = block.querySelector('.katex, .math-inner') || (block.children.length === 1 ? block.firstElementChild : null)
+      const target = inner || block
+      target.style.transform = ''
+      target.style.transformOrigin = ''
+      block.style.height = ''
+      delete block.dataset.mathScale
+
+      const cs = getComputedStyle(block)
+      const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0)
+      const availableWidth = Math.max(0, block.clientWidth - padX)
+      const contentWidth = inner ? inner.scrollWidth : block.scrollWidth - padX
+      if (!availableWidth || !contentWidth || contentWidth <= availableWidth + 1) return
+
+      const scale = Math.max(0.35, availableWidth / contentWidth)
+      target.style.transformOrigin = 'left center'
+      target.style.transform = `scale(${scale.toFixed(4)})`
+      block.dataset.mathScale = scale.toFixed(3)
+    })
+  }
+
+  // Canvas sizing & rendering (separate highlighter multiply/screen canvas + crisp ink/laser canvas)
+  function resizeInkCanvases() {
+    const w = deck.clientWidth || stageW || 1280
+    const h = deck.clientHeight || stageH || 720
+    const scale = isPresenter ? parseFloat(prCurViewport.style.getPropertyValue('--pr-cur-scale')) || 0.5 : 1
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const targetW = Math.max(1, Math.min(3840, Math.round(w * scale * dpr)))
+    const targetH = Math.max(1, Math.min(2160, Math.round(h * scale * dpr)))
+    if (stageInk.width !== targetW || stageInk.height !== targetH) {
+      stageInk.width = targetW
+      stageInk.height = targetH
+    }
+    if (stageHi.width !== targetW || stageHi.height !== targetH) {
+      stageHi.width = targetW
+      stageHi.height = targetH
+    }
+    requestInkDraw()
+  }
+
+  function drawArrowShape(ctx, p0, p1, width, color, alpha, glow) {
+    const dx = p1[0] - p0[0]
+    const dy = p1[1] - p0[1]
+    const dist = Math.hypot(dx, dy)
+    if (dist < 2) return
+    const angle = Math.atan2(dy, dx)
+    const headLen = Math.max(width * 3.1, Math.min(width * 5.2, dist * 0.34))
+    const headAngle = 0.46
+    const shaftEndX = p1[0] - Math.cos(angle) * (headLen * 0.45)
+    const shaftEndY = p1[1] - Math.sin(angle) * (headLen * 0.45)
+
+    ctx.save()
+    ctx.globalAlpha = alpha
+    ctx.strokeStyle = color
+    ctx.fillStyle = color
+    ctx.lineWidth = width
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    if (glow > 0) {
+      ctx.shadowColor = color
+      ctx.shadowBlur = glow
+    }
+    ctx.beginPath()
+    ctx.moveTo(p0[0], p0[1])
+    ctx.lineTo(shaftEndX, shaftEndY)
+    ctx.stroke()
+
+    ctx.beginPath()
+    ctx.moveTo(p1[0], p1[1])
+    ctx.lineTo(p1[0] - headLen * Math.cos(angle - headAngle), p1[1] - headLen * Math.sin(angle - headAngle))
+    ctx.lineTo(p1[0] - headLen * Math.cos(angle + headAngle), p1[1] - headLen * Math.sin(angle + headAngle))
+    ctx.closePath()
+    ctx.fill()
+    ctx.restore()
+  }
+
+  function drawRectShape(ctx, p0, p1, width, color, alpha, glow, isHighlighter) {
+    const x = Math.min(p0[0], p1[0])
+    const y = Math.min(p0[1], p1[1])
+    const w = Math.abs(p1[0] - p0[0])
+    const h = Math.abs(p1[1] - p0[1])
+    if (w < 2 && h < 2) return
+    const r = Math.min(18, Math.max(4, Math.min(w, h) * 0.14))
+
+    ctx.save()
+    ctx.globalAlpha = alpha
+    ctx.strokeStyle = color
+    ctx.fillStyle = color
+    ctx.lineWidth = width
+    ctx.lineJoin = 'round'
+    if (glow > 0) {
+      ctx.shadowColor = color
+      ctx.shadowBlur = glow
+    }
+    ctx.beginPath()
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(x, y, w, h, r)
+    } else {
+      ctx.moveTo(x + r, y)
+      ctx.lineTo(x + w - r, y)
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r)
+      ctx.lineTo(x + w, y + h - r)
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+      ctx.lineTo(x + r, y + h)
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r)
+      ctx.lineTo(x, y + r)
+      ctx.quadraticCurveTo(x, y, x + r, y)
+      ctx.closePath()
+    }
+    if (isHighlighter) ctx.fill()
+    else ctx.stroke()
+    ctx.restore()
+  }
+
+  function drawStrokeOn(ctx, stroke, W, H, alphaOverride = 1) {
+    const pts = stroke.pts
+    if (!pts || !pts.length) return
+    const isDark = document.documentElement.dataset.theme === 'dark'
+    const baseTool = stroke.baseTool || (stroke.fading ? 'laser' : stroke.tool)
+    const isHi = baseTool === 'highlighter'
+    const isLaser = Boolean(stroke.fading || baseTool === 'laser')
+    const color = paletteColor(stroke.color || 1)
+    const pxPts = pts.map((p) => [p[0] * W, p[1] * H, p[2] == null ? 0.5 : p[2]])
+
+    if (stroke.tool === 'arrow') {
+      const p0 = pxPts[0]
+      const p1 = pxPts[pxPts.length - 1]
+      const width = isHi ? H * 0.018 : isLaser ? H * 0.0062 : H * 0.0052
+      const alpha = (isHi ? (isDark ? 0.42 : 0.34) : 0.94) * alphaOverride
+      drawArrowShape(ctx, p0, p1, width, color, alpha, isLaser ? H * 0.012 : 0)
+      return
+    }
+
+    if (stroke.tool === 'rect') {
+      const p0 = pxPts[0]
+      const p1 = pxPts[pxPts.length - 1]
+      const width = isHi ? H * 0.016 : isLaser ? H * 0.0058 : H * 0.0048
+      const alpha = (isHi ? (isDark ? 0.34 : 0.28) : 0.94) * alphaOverride
+      drawRectShape(ctx, p0, p1, width, color, alpha, isLaser ? H * 0.012 : 0, isHi)
+      return
+    }
+
+    if (isHi) {
+      const outline = getFreehandOutline(pxPts, {
+        size: H * 0.032,
+        thinning: 0.06,
+        smoothing: 0.62,
+        streamline: 0.52,
+        simulatePressure: false,
+        taperStart: 0,
+        taperEnd: 0,
+        capStart: true,
+        capEnd: true,
+        last: Boolean(stroke.done),
+      })
+      ctx.save()
+      ctx.globalAlpha = (isDark ? 0.36 : 0.32) * alphaOverride
+      ctx.fillStyle = color
+      fillOutline(ctx, outline)
+      ctx.restore()
+      return
+    }
+
+    if (isLaser) {
+      const outline = getFreehandOutline(pxPts, {
+        size: H * 0.0076,
+        thinning: 0.26,
+        smoothing: 0.55,
+        streamline: 0.45,
+        simulatePressure: !stroke.realPressure,
+        taperStart: H * 0.012,
+        taperEnd: H * 0.014,
+        capStart: true,
+        capEnd: true,
+        last: Boolean(stroke.done),
+      })
+      ctx.save()
+      ctx.globalAlpha = 0.96 * alphaOverride
+      ctx.fillStyle = color
+      ctx.shadowColor = color
+      ctx.shadowBlur = H * 0.013
+      fillOutline(ctx, outline)
+      ctx.restore()
+      return
+    }
+
+    const outline = getFreehandOutline(pxPts, {
+      size: H * 0.0068,
+      thinning: 0.55,
+      smoothing: 0.54,
+      streamline: 0.46,
+      simulatePressure: !stroke.realPressure,
+      taperStart: H * 0.012,
+      taperEnd: H * 0.016,
+      capStart: true,
+      capEnd: true,
+      last: Boolean(stroke.done),
+    })
+    ctx.save()
+    ctx.globalAlpha = 0.96 * alphaOverride
+    ctx.fillStyle = color
+    fillOutline(ctx, outline)
+    ctx.restore()
+  }
+
+  function drawLaserCursor(ctx, now, W, H) {
+    laserPtr.tail = laserPtr.tail.filter((p) => now - p.t <= LASER_TAIL_MS)
+    const alertCol = resolveCssColor('--alert')
+    const paperCol = resolveCssColor('--paper')
+    const coreR = Math.max(4, H * 0.0075)
+
+    if (laserPtr.tail.length > 1) {
+      ctx.save()
+      ctx.lineCap = 'round'
+      ctx.lineJoin = 'round'
+      ctx.strokeStyle = alertCol
+      ctx.shadowColor = alertCol
+      ctx.shadowBlur = coreR * 1.4
+      for (let i = 1; i < laserPtr.tail.length; i++) {
+        const p0 = laserPtr.tail[i - 1]
+        const p1 = laserPtr.tail[i]
+        const ageFrac = 1 - (now - p1.t) / LASER_TAIL_MS
+        if (ageFrac <= 0) continue
+        ctx.globalAlpha = ageFrac * ageFrac * 0.62
+        ctx.lineWidth = Math.max(1.5, coreR * 1.15 * ageFrac)
+        ctx.beginPath()
+        ctx.moveTo(p0.x * W, p0.y * H)
+        ctx.lineTo(p1.x * W, p1.y * H)
+        ctx.stroke()
+      }
+      ctx.restore()
+    }
+
+    if (!laserPtr.on) return
+    const cx = laserPtr.x * W
+    const cy = laserPtr.y * H
+
+    ctx.save()
+    const grad = ctx.createRadialGradient(cx, cy, coreR * 0.6, cx, cy, coreR * 2.7)
+    grad.addColorStop(0, alertCol)
+    grad.addColorStop(1, 'rgba(181, 36, 30, 0)')
+    ctx.globalAlpha = 0.36
+    ctx.fillStyle = grad
+    ctx.beginPath()
+    ctx.arc(cx, cy, coreR * 2.7, 0, PF_PI * 2)
+    ctx.fill()
+
+    ctx.globalAlpha = 1
+    ctx.fillStyle = alertCol
+    ctx.strokeStyle = paperCol
+    ctx.lineWidth = Math.max(2, H * 0.0022)
+    ctx.beginPath()
+    ctx.arc(cx, cy, coreR, 0, PF_PI * 2)
+    ctx.fill()
+    ctx.stroke()
+    ctx.restore()
+  }
+
+  function drawInkFrame(now) {
+    inkRaf = null
+    const W = stageInk.width
+    const H = stageInk.height
+    if (!W || !H) return
+    hiCtx.clearRect(0, 0, stageHi.width, stageHi.height)
+    inkCtx.clearRect(0, 0, W, H)
+
+    const sid = currentSlideId()
+    for (const s of persistentStrokes) {
+      if (s.slide !== sid || s.step > step) continue
+      const isHi = (s.baseTool || s.tool) === 'highlighter'
+      drawStrokeOn(isHi ? hiCtx : inkCtx, s, W, H, 1)
+    }
+
+    let needsMoreFrames = false
+    const aliveGroups = []
+    for (const g of fadingGroups) {
+      let alpha = 1
+      if (g.activeIds.size === 0) {
+        const idle = now - g.lastActivity
+        if (idle >= FADE_HOLD_MS) {
+          const t = Math.min(1, (idle - FADE_HOLD_MS) / FADE_DUR_MS)
+          alpha = 1 - t * t
+          if (t >= 1) {
+            for (const id of g.strokes.keys()) fadingStrokeToGroup.delete(id)
+            continue
+          }
+        }
+      }
+      aliveGroups.push(g)
+      needsMoreFrames = true
+      for (const s of g.strokes.values()) {
+        drawStrokeOn(inkCtx, s, W, H, alpha)
+      }
+    }
+    fadingGroups = aliveGroups
+
+    drawLaserCursor(inkCtx, now, W, H)
+    if (laserPtr.tail.length > 0) needsMoreFrames = true
+
+    if (needsMoreFrames && !inkRaf) {
+      inkRaf = requestAnimationFrame(drawInkFrame)
+    }
+  }
+
+  function requestInkDraw() {
+    if (!inkRaf) inkRaf = requestAnimationFrame(drawInkFrame)
+  }
+
+  function applyInkOp(msg) {
+    const now = performance.now()
+    if (msg.op === 'begin') {
+      const stroke = {
+        id: msg.id,
+        slide: msg.slide,
+        step: Number.isInteger(msg.step) ? msg.step : 0,
+        tool: msg.tool,
+        baseTool: msg.baseTool || (msg.fading ? 'laser' : msg.tool),
+        fading: Boolean(msg.fading || msg.tool === 'laser'),
+        color: msg.color || 1,
+        realPressure: Boolean(msg.realPressure),
+        stageW: msg.stageW || stageW,
+        stageH: msg.stageH || stageH,
+        pts: Array.isArray(msg.pts) ? msg.pts.map((p) => [...p]) : [],
+        done: false,
+      }
+      if (stroke.fading) {
+        let group = fadingGroups.find((g) => g.activeIds.size > 0 || now - g.lastActivity < FADE_HOLD_MS)
+        if (!group) {
+          group = { strokes: new Map(), activeIds: new Set(), lastActivity: now }
+          fadingGroups.push(group)
+        }
+        group.strokes.set(stroke.id, stroke)
+        group.activeIds.add(stroke.id)
+        group.lastActivity = now
+        fadingStrokeToGroup.set(stroke.id, group)
+      } else {
+        if (!persistentById.has(stroke.id)) {
+          persistentStrokes.push(stroke)
+          persistentById.set(stroke.id, stroke)
+        }
+      }
+      requestInkDraw()
+      return
+    }
+    if (msg.op === 'extend' || msg.op === 'end') {
+      const group = fadingStrokeToGroup.get(msg.id)
+      const stroke = group ? group.strokes.get(msg.id) : persistentById.get(msg.id)
+      if (!stroke) return
+      if (Array.isArray(msg.pts) && msg.pts.length) {
+        if (stroke.tool === 'arrow' || stroke.tool === 'rect') {
+          const lastPt = msg.pts[msg.pts.length - 1]
+          if (stroke.pts.length <= 1) stroke.pts.push([...lastPt])
+          else stroke.pts[1] = [...lastPt]
+        } else {
+          for (const p of msg.pts) stroke.pts.push([...p])
+        }
+      }
+      if (msg.op === 'end') {
+        stroke.done = true
+        if (group) {
+          group.activeIds.delete(stroke.id)
+          group.lastActivity = now
+        }
+      } else if (group) {
+        group.lastActivity = now
+      }
+      requestInkDraw()
+    }
+  }
+
+  function removeStrokesByIds(ids, clearFading = false) {
+    if (Array.isArray(ids) && ids.length) {
+      const drop = new Set(ids)
+      persistentStrokes = persistentStrokes.filter((s) => !drop.has(s.id))
+      for (const id of drop) persistentById.delete(id)
+    }
+    if (clearFading) clearFadingGroups()
+    requestInkDraw()
+  }
+
+  function applyInkSnapshot(strokes) {
+    if (!Array.isArray(strokes)) return
+    for (const s of strokes) {
+      if (!s || !s.id || persistentById.has(s.id)) continue
+      const copy = { ...s, pts: Array.isArray(s.pts) ? s.pts.map((p) => [...p]) : [], done: true, fading: false }
+      persistentStrokes.push(copy)
+      persistentById.set(copy.id, copy)
+    }
+    requestInkDraw()
+  }
+
+  function undoStroke() {
+    const sid = currentSlideId()
+    for (let i = persistentStrokes.length - 1; i >= 0; i--) {
+      const s = persistentStrokes[i]
+      if (s.slide === sid && s.step <= step) {
+        persistentStrokes.splice(i, 1)
+        persistentById.delete(s.id)
+        requestInkDraw()
+        postSync({ type: 'ink-remove', ids: [s.id] })
+        showSoloToast('Undo stroke')
+        return
+      }
+    }
+  }
+
+  function clearCurrentSlideInk() {
+    const sid = currentSlideId()
+    const ids = persistentStrokes.filter((s) => s.slide === sid).map((s) => s.id)
+    removeStrokesByIds(ids, true)
+    postSync({ type: 'ink-remove', ids, clearFading: true })
+    showSoloToast('Cleared slide ink')
+  }
+
+  // Pointer normalization & capture
+  function normEventPoint(e, clamp = false) {
+    const r = deck.getBoundingClientRect()
+    if (r.width <= 0 || r.height <= 0) return null
+    let nx = (e.clientX - r.left) / r.width
+    let ny = (e.clientY - r.top) / r.height
+    const inside = nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1
+    if (!inside && !clamp) return null
+    if (clamp) {
+      nx = Math.max(0, Math.min(1, nx))
+      ny = Math.max(0, Math.min(1, ny))
+    }
+    const p = e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : 0.5
+    return [nx, ny, p]
+  }
+
+  let queuedExtendId = null
+  let queuedExtendPts = []
+  function flushQueuedExtend() {
+    if (pendingExtendFrame) {
+      cancelAnimationFrame(pendingExtendFrame)
+      pendingExtendFrame = null
+    }
+    if (queuedExtendId && queuedExtendPts.length) {
+      const id = queuedExtendId
+      const pts = queuedExtendPts
+      queuedExtendId = null
+      queuedExtendPts = []
+      applyInkOp({ op: 'extend', id, pts })
+      postSync({ type: 'ink', op: 'extend', id, pts })
+    }
+  }
+
+  function queueStrokeExtend(id, pts, isShape) {
+    queuedExtendId = id
+    if (isShape) {
+      queuedExtendPts = [pts[pts.length - 1]]
+    } else {
+      for (const p of pts) queuedExtendPts.push(p)
+    }
+    if (!pendingExtendFrame) {
+      pendingExtendFrame = requestAnimationFrame(() => {
+        pendingExtendFrame = null
+        flushQueuedExtend()
+      })
+    }
+  }
+
+  const captureEl = isPresenter ? prCapture : deck
+  let prClickDown = null
+
+  captureEl.addEventListener('pointerdown', (e) => {
+    if (overview.open || curtainOn || zoomed) return
+    if (e.button !== 0 && e.pointerType !== 'pen') return
+
+    let drawTool = tool.kind
+    if (drawTool === 'off') {
+      if (e.pointerType === 'pen') {
+        if (!isPresenter && e.target.closest('a, button, video, iframe, input, select, textarea, summary, [contenteditable], .stage-menu-zone')) return
+        drawTool = 'pen'
+      } else {
+        if (isPresenter) {
+          prClickDown = { x: e.clientX, y: e.clientY }
+        }
+        return
+      }
+    }
+
+    if (drawTool === 'spotlight') {
+      e.preventDefault()
+      cancelQueuedPtr()
+      spotDownPt = { x: e.clientX, y: e.clientY }
+      return
+    }
+
+    if (drawTool === 'laser' || drawTool === 'pen' || drawTool === 'highlighter') {
+      const pt = normEventPoint(e, false)
+      if (!pt) return
+      e.preventDefault()
+      const shapeTool = e.shiftKey ? 'arrow' : e.altKey ? 'rect' : drawTool
+      const fading = drawTool === 'laser'
+      const id = `${tabId}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+      activeStroke = {
+        id,
+        pointerId: e.pointerId,
+        tool: shapeTool,
+        baseTool: drawTool,
+        fading,
+        isShape: shapeTool === 'arrow' || shapeTool === 'rect',
+      }
+      try { captureEl.setPointerCapture(e.pointerId) } catch {}
+      const beginMsg = {
+        type: 'ink',
+        op: 'begin',
+        id,
+        slide: currentSlideId(),
+        step,
+        tool: shapeTool,
+        baseTool: drawTool,
+        fading,
+        color: colorSlot,
+        realPressure: e.pointerType === 'pen',
+        stageW,
+        stageH,
+        pts: [pt],
+      }
+      applyInkOp(beginMsg)
+      postSync(beginMsg)
+    }
+  })
+
+  captureEl.addEventListener('pointermove', (e) => {
+    if (overview.open || curtainOn) return
+    const rawEvents = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []
+    const events = rawEvents.length ? rawEvents : [e]
+
+    if (activeStroke && e.pointerId === activeStroke.pointerId) {
+      e.preventDefault()
+      const pts = []
+      for (const ev of events) {
+        const pt = normEventPoint(ev, true)
+        if (pt) pts.push(pt)
+      }
+      if (pts.length) {
+        queueStrokeExtend(activeStroke.id, pts, activeStroke.isShape)
+        if (activeStroke.fading) {
+          const lastPt = pts[pts.length - 1]
+          laserPtr.on = true
+          laserPtr.x = lastPt[0]
+          laserPtr.y = lastPt[1]
+        }
+      }
+      return
+    }
+
+    if (isPresenter && tool.kind === 'off' && !zoomed && prCapture) {
+      const hit = findZoomableImageAtPoint(e.clientX, e.clientY)
+      prCapture.classList.toggle('is-zoom-hover', Boolean(hit))
+      return
+    }
+
+    if (tool.kind === 'laser') {
+      const pts = []
+      const now = performance.now()
+      for (const ev of events) {
+        const pt = normEventPoint(ev, false)
+        if (pt) {
+          pts.push([pt[0], pt[1]])
+          laserPtr.tail.push({ x: pt[0], y: pt[1], t: now })
+        }
+      }
+      if (pts.length) {
+        const head = pts[pts.length - 1]
+        laserPtr.on = true
+        laserPtr.x = head[0]
+        laserPtr.y = head[1]
+        requestInkDraw()
+        queuePtrBroadcast({ type: 'ptr', tool: 'laser', pts, on: true })
+      } else if (laserPtr.on) {
+        clearLaserLocal(true)
+      }
+      return
+    }
+
+    if (tool.kind === 'spotlight') {
+      const pt = normEventPoint(e, false)
+      if (!pt) return
+      if (spotState.snap) {
+        const s = spotState.snap
+        const m = 0.045
+        if (pt[0] < s.x - m || pt[0] > s.x + s.w + m || pt[1] < s.y - m || pt[1] > s.y + s.h + m) {
+          spotState.snap = null
+          postSync({ type: 'spotlight-el', on: false })
+        } else {
+          return
+        }
+      }
+      spotState.on = true
+      spotState.x = pt[0]
+      spotState.y = pt[1]
+      spotState.r = spotlightRadius
+      renderSpotlight()
+      queuePtrBroadcast({ type: 'ptr', tool: 'spotlight', pts: [[pt[0], pt[1]]], r: spotlightRadius, on: true })
+    }
+  })
+
+  function finishActiveStroke(e) {
+    if (!activeStroke || (e && e.pointerId !== activeStroke.pointerId)) return
+    flushQueuedExtend()
+    const finalPt = e ? normEventPoint(e, true) : null
+    const pts = finalPt ? [finalPt] : []
+    const id = activeStroke.id
+    activeStroke = null
+    lastDrawAt = performance.now()
+    applyInkOp({ op: 'end', id, pts })
+    postSync({ type: 'ink', op: 'end', id, pts })
+    if (e) {
+      try { captureEl.releasePointerCapture(e.pointerId) } catch {}
+    }
+  }
+
+  captureEl.addEventListener('pointerup', (e) => {
+    if (activeStroke && e.pointerId === activeStroke.pointerId) {
+      finishActiveStroke(e)
+      return
+    }
+    if (isPresenter && tool.kind === 'off' && prClickDown) {
+      const dist = Math.hypot(e.clientX - prClickDown.x, e.clientY - prClickDown.y)
+      prClickDown = null
+      if (dist <= 8 && !overview.open && !curtainOn && !zoomed) {
+        const hit = findZoomableImageAtPoint(e.clientX, e.clientY)
+        if (hit) {
+          openImageZoom(hit.img, hit.imgIndex, true)
+          return
+        }
+      }
+    }
+    if (tool.kind === 'spotlight' && spotDownPt) {
+      const dist = Math.hypot(e.clientX - spotDownPt.x, e.clientY - spotDownPt.y)
+      spotDownPt = null
+      if (dist <= 6) {
+        lastDrawAt = performance.now()
+        const snap = findSpotlightSnapTarget(e.clientX, e.clientY)
+        if (snap) {
+          const same =
+            spotState.snap &&
+            Math.abs(spotState.snap.x - snap.x) < 0.01 &&
+            Math.abs(spotState.snap.y - snap.y) < 0.01 &&
+            Math.abs(spotState.snap.w - snap.w) < 0.01 &&
+            Math.abs(spotState.snap.h - snap.h) < 0.01
+          if (same) {
+            cancelQueuedPtr()
+            spotState.snap = null
+            const pt = normEventPoint(e, true)
+            if (pt) {
+              spotState.x = pt[0]
+              spotState.y = pt[1]
+            }
+            spotState.on = true
+            renderSpotlight()
+            postSync({ type: 'spotlight-el', on: false, x: spotState.x, y: spotState.y, r: spotlightRadius })
+          } else {
+            cancelQueuedPtr()
+            spotState.on = true
+            spotState.snap = snap
+            renderSpotlight()
+            postSync({ type: 'spotlight-el', rect: snap, on: true })
+          }
+        } else if (spotState.snap) {
+          cancelQueuedPtr()
+          spotState.snap = null
+          renderSpotlight()
+          postSync({ type: 'spotlight-el', on: false })
+        }
+      }
+    }
+  })
+
+  captureEl.addEventListener('pointercancel', (e) => {
+    finishActiveStroke(e)
+    spotDownPt = null
+    prClickDown = null
+  })
+
+  captureEl.addEventListener('pointerleave', () => {
+    if (tool.kind === 'laser' && !activeStroke) clearLaserLocal(true)
+    if (prCapture) prCapture.classList.remove('is-zoom-hover')
+  })
+
+  captureEl.addEventListener(
+    'wheel',
+    (e) => {
+      if (tool.kind !== 'spotlight') return
+      e.preventDefault()
+      adjustSpotlightRadius(e.deltaY < 0 ? 0.015 : -0.015)
+    },
+    { passive: false },
+  )
+
+  window.addEventListener('blur', () => {
+    if (activeStroke) finishActiveStroke(null)
+    clearLaserLocal(true)
+    if (!isPresenter && !overview.open) {
+      const ae = document.activeElement
+      if (ae && ae.tagName === 'IFRAME' && shouldPreserveIframeKeyboard(ae)) {
+        recoverFocusFromIframe(ae)
+      }
+    }
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (activeStroke) finishActiveStroke(null)
+      clearLaserLocal(true)
+    }
+  })
 
   function handleSyncMessage(msg) {
     if (!msg || msg.sender === tabId) return
-    markSynced()
-    if (msg.type === 'hello') {
-      postSync({
-        type: 'state',
-        index,
-        step,
-        cause: 'jump',
-        theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
-      })
+    if (isDuplicateSeq(msg.sender, msg.seq)) return
+
+    if (msg.type === 'nativeStatus') {
+      if (Array.isArray(msg.hotkeyConflicts) && msg.hotkeyConflicts.length && prNativeWarn) {
+        prNativeWarn.textContent = `Overlay hotkey conflict: ${msg.hotkeyConflicts.join(', ')}`
+        prNativeWarn.hidden = false
+      }
       return
     }
+
+    const wasSynced = peerSeen
+    markSynced()
+
+    if (msg.type === 'geom') {
+      applyAudienceGeom(msg.w, msg.h)
+      return
+    }
+
+    if (msg.type === 'hello') {
+      if (isPresenter && msg.w && msg.h) {
+        applyAudienceGeom(msg.w, msg.h)
+      }
+      if (!isPresenter) {
+        const g = getAudienceGeom()
+        sendAudienceGeom(true)
+        postSync({
+          type: 'state',
+          index,
+          step,
+          cause: 'jump',
+          theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+          w: g.w,
+          h: g.h,
+          curtain: curtainOn,
+        })
+        if (persistentStrokes.length) {
+          postSync({ type: 'ink-snapshot', strokes: persistentStrokes })
+        }
+      } else {
+        const presenterHasLiveState = wasSynced || index > 0 || step > 0 || curtainOn || persistentStrokes.length > 0
+        if (presenterHasLiveState) {
+          postSync({
+            type: 'state',
+            index,
+            step,
+            cause: 'jump',
+            theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
+            curtain: curtainOn,
+          })
+          if (persistentStrokes.length) {
+            postSync({ type: 'ink-snapshot', strokes: persistentStrokes })
+          }
+        } else if (Number.isInteger(msg.index) && msg.index > 0) {
+          applyingRemote = true
+          index = Math.max(0, Math.min(slides.length - 1, msg.index))
+          step = Math.max(0, Math.min(steps[index].length, Number.isInteger(msg.step) ? msg.step : 0))
+          render('jump')
+          applyingRemote = false
+        }
+      }
+      return
+    }
+
     if (msg.type === 'theme' && (msg.theme === 'dark' || msg.theme === 'light')) {
       applyingRemote = true
       setTheme(msg.theme)
       applyingRemote = false
       return
     }
+
+    if (msg.type === 'curtain') {
+      applyingRemote = true
+      setCurtain(Boolean(msg.on), false)
+      applyingRemote = false
+      return
+    }
+
+    if (msg.type === 'zoom') {
+      if (!msg.open) {
+        closeImageZoom(false, false)
+      } else if (msg.slideId === currentSlideId() && Number.isInteger(msg.imgIndex)) {
+        const imgs = getZoomableImages(slides[index])
+        if (imgs[msg.imgIndex]) openImageZoom(imgs[msg.imgIndex], msg.imgIndex, false)
+      }
+      return
+    }
+
+    if (msg.type === 'video' && !isPresenter) {
+      if (msg.index === undefined || msg.index === index) {
+        applyVideoAction(msg.action)
+      }
+      return
+    }
+
+    if (msg.type === 'ptr') {
+      if (msg.tool === 'laser') {
+        clearTimeout(laserWatchdog)
+        if (!msg.on || !Array.isArray(msg.pts) || !msg.pts.length) {
+          laserPtr.on = false
+          laserPtr.tail = []
+          requestInkDraw()
+        } else {
+          const now = performance.now()
+          for (const p of msg.pts) {
+            laserPtr.tail.push({ x: p[0], y: p[1], t: now })
+          }
+          const head = msg.pts[msg.pts.length - 1]
+          laserPtr.on = true
+          laserPtr.x = head[0]
+          laserPtr.y = head[1]
+          requestInkDraw()
+          laserWatchdog = setTimeout(() => {
+            laserPtr.on = false
+            laserPtr.tail = []
+            requestInkDraw()
+          }, LASER_WATCHDOG_MS)
+        }
+      } else if (msg.tool === 'spotlight') {
+        if (!msg.on || !Array.isArray(msg.pts) || !msg.pts.length) {
+          spotState.on = false
+          spotState.snap = null
+        } else {
+          const head = msg.pts[msg.pts.length - 1]
+          spotState.on = true
+          spotState.snap = null
+          spotState.x = head[0]
+          spotState.y = head[1]
+          if (Number.isFinite(msg.r)) spotState.r = msg.r
+        }
+        renderSpotlight()
+      }
+      return
+    }
+
+    if (msg.type === 'spotlight-el') {
+      if (msg.on && msg.rect) {
+        spotState.on = true
+        spotState.snap = msg.rect
+      } else {
+        spotState.snap = null
+        if (Number.isFinite(msg.x) && Number.isFinite(msg.y)) {
+          spotState.x = msg.x
+          spotState.y = msg.y
+        }
+        if (Number.isFinite(msg.r)) spotState.r = msg.r
+      }
+      renderSpotlight()
+      return
+    }
+
+    if (msg.type === 'ink') {
+      applyInkOp(msg)
+      return
+    }
+
+    if (msg.type === 'ink-remove') {
+      removeStrokesByIds(msg.ids, Boolean(msg.clearFading))
+      return
+    }
+
+    if (msg.type === 'ink-snapshot') {
+      applyInkSnapshot(msg.strokes)
+      return
+    }
+
     if (msg.type === 'state' && Number.isInteger(msg.index)) {
       applyingRemote = true
+      if (msg.w && msg.h) applyAudienceGeom(msg.w, msg.h)
       if (msg.theme === 'dark' || msg.theme === 'light') setTheme(msg.theme)
+      if (typeof msg.curtain === 'boolean') setCurtain(msg.curtain, false)
       index = Math.max(0, Math.min(slides.length - 1, msg.index))
       const maxStep = steps[index].length
       step = Math.max(0, Math.min(maxStep, Number.isInteger(msg.step) ? msg.step : 0))
@@ -277,7 +2108,7 @@
 
   const videos = slides.map((s) => s.querySelector('video.vid-stage'))
   const soundBtns = slides.map((s) => s.querySelector('.vid-sound'))
-  const embeds = slides.map((s) => s.querySelector('iframe.embed-stage'))
+  const embeds = slides.map((s) => s.querySelector('iframe.embed-stage, [data-embed] iframe, iframe'))
   let videoAt = -1
 
   function getEmbedUrl(i) {
@@ -285,6 +2116,63 @@
     if (!f) return ''
     return f.dataset.src || f.getAttribute('src') || ''
   }
+
+  // Iframe keyboard relay (same-origin) & focus recovery (cross-origin)
+  const relayedIframeDocs = new WeakSet()
+
+  function isTextInputTarget(target) {
+    if (!target || !target.tagName) return false
+    if (target.isContentEditable) return true
+    return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+  }
+
+  function shouldPreserveIframeKeyboard(iframe) {
+    if (!iframe) return false
+    if (iframe.dataset.preserveKeyboard === 'false') return false
+    const slide = iframe.closest('.slide')
+    if (slide && slide.dataset.preserveKeyboard === 'false') return false
+    return true
+  }
+
+  function bindIframeKeyboardRelay(iframe) {
+    if (!shouldPreserveIframeKeyboard(iframe)) return false
+    try {
+      const iframeDoc = iframe.contentWindow && iframe.contentWindow.document
+      if (!iframeDoc) return false
+      if (relayedIframeDocs.has(iframeDoc)) return true
+      iframeDoc.addEventListener('keydown', (e) => {
+        if (isTextInputTarget(e.target)) return
+        handleDeckKeydown(e)
+      })
+      relayedIframeDocs.add(iframeDoc)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  function recoverFocusFromIframe(iframe) {
+    if (!shouldPreserveIframeKeyboard(iframe)) return
+    if (bindIframeKeyboardRelay(iframe)) return
+    setTimeout(() => {
+      if (document.activeElement === iframe) {
+        iframe.blur()
+        window.focus()
+        deck.focus({ preventScroll: true })
+      }
+    }, 0)
+  }
+
+  function bindIframes() {
+    deck.querySelectorAll('iframe').forEach((iframe) => {
+      if (iframe.dataset.dsIframeBound) return
+      iframe.dataset.dsIframeBound = '1'
+      bindIframeKeyboardRelay(iframe)
+      iframe.addEventListener('load', () => bindIframeKeyboardRelay(iframe))
+      iframe.addEventListener('focus', () => recoverFocusFromIframe(iframe))
+    })
+  }
+  bindIframes()
 
   function syncEmbeds() {
     if (isPresenter) return
@@ -356,23 +2244,38 @@
     playVideo(index)
   }
 
-  function videoKey(k) {
+  function applyVideoAction(action) {
     const v = videos[index]
     if (!v) return false
-    if (k === 'p' || k === 'P') {
+    if (action === 'toggle') {
       if (v.paused) playVideo(index)
       else v.pause()
-    } else if (k === 'm' || k === 'M') {
+    } else if (action === 'mute') {
       v.muted = !v.muted
       if (soundBtns[index]) soundBtns[index].hidden = false
       soundWord(index)
-    } else if (k === 'r' || k === 'R') {
+    } else if (action === 'restart') {
       v.currentTime = 0
       playVideo(index)
     } else {
       return false
     }
     return true
+  }
+
+  function videoKey(k) {
+    const v = videos[index]
+    if (!v) return false
+    let action = null
+    if (k === 'p' || k === 'P') action = 'toggle'
+    else if (k === 'm' || k === 'M') action = 'mute'
+    else if (k === 'r' || k === 'R') action = 'restart'
+    else return false
+    if (isPresenter) {
+      postSync({ type: 'video', action, index })
+      return true
+    }
+    return applyVideoAction(action)
   }
 
   soundBtns.forEach((b, i) => {
@@ -385,19 +2288,52 @@
   })
   window.addEventListener('beforeprint', () => videos.forEach((v) => v && v.pause()))
 
-  const segs = slides.map(() => {
+  // Progress hairline segments (main slides only; stays 100% full through appendix slides)
+  const segs = Array.from({ length: mainSlides }, () => {
     const el = document.createElement('span')
     el.className = 'progress-seg'
     progressTrack.appendChild(el)
     return el
   })
 
-  const items = slides.map((s, i) => {
+  // Overview tiles (with optional chapter headers + appendix tagging)
+  const items = []
+  let lastOvChapter = null
+  slides.forEach((s, i) => {
+    const chIdx = slideChapterIdx[i]
+    const chObj = chIdx >= 0 ? chapters[chIdx] : null
+    if (chapters.length > 0 && chObj && chObj !== lastOvChapter) {
+      lastOvChapter = chObj
+      const hd = document.createElement('li')
+      hd.className = 'ov-chapter-hd'
+      hd.setAttribute('role', 'presentation')
+      const titleSpan = document.createElement('span')
+      titleSpan.textContent = chObj.title
+      const rangeSpan = document.createElement('span')
+      rangeSpan.className = 'ov-chapter-range'
+      rangeSpan.textContent = chObj.start === chObj.end ? `${chObj.start + 1}` : `${chObj.start + 1}-${chObj.end + 1}`
+      hd.append(titleSpan, rangeSpan)
+      ovGrid.appendChild(hd)
+    } else if (chapters.length > 0 && !chObj && isAppendixSlide(i) && lastOvChapter !== '__appendix__') {
+      lastOvChapter = '__appendix__'
+      const hd = document.createElement('li')
+      hd.className = 'ov-chapter-hd'
+      hd.setAttribute('role', 'presentation')
+      const titleSpan = document.createElement('span')
+      titleSpan.textContent = 'Appendix'
+      hd.append(titleSpan)
+      ovGrid.appendChild(hd)
+    }
+
     const li = document.createElement('li')
     const btn = document.createElement('button')
     btn.type = 'button'
     btn.className = 'ov-item'
-    btn.setAttribute('aria-label', `Slide ${i + 1}. ${s.dataset.title || s.dataset.part || ''}`)
+    if (isAppendixSlide(i)) btn.classList.add('is-appendix')
+    btn.setAttribute(
+      'aria-label',
+      `${formatSlidePos(i)}. ${s.dataset.title || s.dataset.part || ''}`,
+    )
     const thumb = document.createElement('span')
     thumb.className = 'ov-thumb'
     const label = document.createElement('span')
@@ -406,6 +2342,12 @@
     num.className = 'ov-num'
     num.textContent = String(i + 1)
     label.append(num, s.dataset.part || s.dataset.title || '')
+    if (isAppendixSlide(i)) {
+      const tag = document.createElement('span')
+      tag.className = 'ov-appendix-tag'
+      tag.textContent = '(Appendix)'
+      label.appendChild(tag)
+    }
     btn.append(thumb, label)
     btn.addEventListener('click', () => {
       go(i, { atEnd: true })
@@ -413,7 +2355,7 @@
     })
     li.appendChild(btn)
     ovGrid.appendChild(li)
-    return btn
+    items.push(btn)
   })
 
   function inertClone(s) {
@@ -427,7 +2369,7 @@
       img.className = 'vid-poster-thumb'
       v.replaceWith(img)
     })
-    clone.querySelectorAll('.vid-sound, .vid-print-poster, iframe.embed-stage').forEach((el) => el.remove())
+    clone.querySelectorAll('.vid-sound, .vid-print-poster, iframe').forEach((el) => el.remove())
     return clone
   }
 
@@ -486,7 +2428,9 @@
 
   function setOverview(open) {
     if (open === overview.open) return
+    clearSlideNumberBuffer()
     if (open) {
+      if (zoomed) closeImageZoom(true, false)
       overview.showModal()
       layoutOverview()
       buildMiniatures()
@@ -521,10 +2465,12 @@
   function setTheme(next) {
     const dark = next === 'dark'
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+    colorCacheTheme = ''
     ovThemeWord.textContent = dark ? 'Light' : 'Dark'
     if (prThemeWord) prThemeWord.textContent = dark ? 'Light' : 'Dark'
     if (smThemeWord) smThemeWord.textContent = dark ? 'Light theme' : 'Dark theme'
     try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light') } catch {}
+    requestInkDraw()
     postSync({ type: 'theme', theme: dark ? 'dark' : 'light' })
   }
 
@@ -547,95 +2493,766 @@
     }
   }
 
-  let prNextRendered = -2
+  // Presenter layout (locked to audience stageW x stageH), next-step/next-slide preview, persistent timer + wall clock
+  let prNextRenderedKey = ''
   function layoutPresenter() {
     if (!isPresenter) return
+    setStageGeomVars(stageW, stageH)
     const curBox = prCurViewport.getBoundingClientRect()
     if (curBox.width > 0 && curBox.height > 0) {
-      prCurViewport.style.setProperty('--pr-cur-scale', String(Math.min(curBox.width / 1280, curBox.height / 720)))
+      prCurViewport.style.setProperty('--pr-cur-scale', String(Math.min(curBox.width / stageW, curBox.height / stageH)))
     }
     const nextBox = prNextViewport.getBoundingClientRect()
     if (nextBox.width > 0 && nextBox.height > 0) {
-      prNextViewport.style.setProperty('--pr-scale', String(Math.min(nextBox.width / 1280, nextBox.height / 720)))
+      prNextViewport.style.setProperty('--pr-scale', String(Math.min(nextBox.width / stageW, nextBox.height / stageH)))
     }
+    resizeInkCanvases()
+    renderSpotlight()
+  }
+
+  function buildPreviewFrame(slideEl, targetStep) {
+    const frame = document.createElement('div')
+    frame.className = 'pr-frame'
+    frame.setAttribute('aria-hidden', 'true')
+    frame.inert = true
+    const clone = slideEl.querySelector('video, iframe') ? inertClone(slideEl) : slideEl.cloneNode(true)
+    clone.classList.remove('is-active')
+    clone.classList.add('is-settled')
+    clone.removeAttribute('aria-hidden')
+    clone.querySelectorAll('.fragment').forEach((el) => {
+      el.classList.remove('is-live', 'is-pending')
+      el.classList.forEach((c) => {
+        const m = /^f(\d+)$/.exec(c)
+        if (m && Number(m[1]) - 1 >= targetStep) {
+          el.classList.add('is-pending')
+        }
+      })
+    })
+    clone.querySelectorAll('[id]').forEach((el) => {
+      el.id = `${el.id}-pr`
+    })
+    clone.querySelectorAll('*').forEach((el) => {
+      for (const attr of Array.from(el.attributes)) {
+        if (attr.value.includes('url(#')) {
+          el.setAttribute(attr.name, attr.value.replace(/url\(#([^)]+)\)/g, 'url(#$1-pr)'))
+        }
+      }
+    })
+    frame.appendChild(clone)
+    return frame
   }
 
   function updatePresenter() {
     if (!isPresenter) return
     const cur = slides[index]
     const totalSteps = steps[index].length
-    prPos.textContent = `Slide ${index + 1} of ${slides.length}`
+    prPos.textContent = formatSlidePos(index)
     prStep.textContent = totalSteps ? `(${step}/${totalSteps})` : ''
     prTitle.textContent = cur.dataset.title || cur.dataset.part || ''
     prCurMeta.textContent = cur.dataset.part || ''
     prNotes.textContent = cur.dataset.notes || 'No speaker notes for this slide.'
-    const nextIdx = index + 1
-    if (nextIdx !== prNextRendered) {
-      prNextRendered = nextIdx
+
+    const hasNextStep = !still && step < totalSteps
+    const nextKey = hasNextStep ? `step:${index}:${step + 1}` : `slide:${index + 1}`
+    if (nextKey !== prNextRenderedKey) {
+      prNextRenderedKey = nextKey
       prNextViewport.innerHTML = ''
-      if (nextIdx < slides.length) {
-        const nextSlide = slides[nextIdx]
-        prNextMeta.textContent = `${nextIdx + 1}. ${nextSlide.dataset.part || nextSlide.dataset.title || ''}`
-        const frame = document.createElement('div')
-        frame.className = 'pr-frame'
-        frame.setAttribute('aria-hidden', 'true')
-        frame.inert = true
-        frame.appendChild(cloneSettledSlide(nextSlide, 'pr'))
-        prNextViewport.appendChild(frame)
+      if (hasNextStep) {
+        const targetStep = step + 1
+        if (prNextLabel) prNextLabel.textContent = `Next step (${targetStep}/${totalSteps})`
+        prNextMeta.textContent = `${index + 1}. ${cur.dataset.part || cur.dataset.title || ''}`
+        prNextViewport.appendChild(buildPreviewFrame(cur, targetStep))
       } else {
-        prNextMeta.textContent = 'End of deck'
-        const end = document.createElement('div')
-        end.className = 'pr-end'
-        end.textContent = 'End of deck'
-        prNextViewport.appendChild(end)
+        if (prNextLabel) prNextLabel.textContent = 'Next slide'
+        const nextIdx = index + 1
+        if (nextIdx < slides.length) {
+          const nextSlide = slides[nextIdx]
+          const appTag = isAppendixSlide(nextIdx) ? ' (Appendix)' : ''
+          prNextMeta.textContent = `${nextIdx + 1}. ${nextSlide.dataset.part || nextSlide.dataset.title || ''}${appTag}`
+          const targetStep = still ? steps[nextIdx].length : 0
+          prNextViewport.appendChild(buildPreviewFrame(nextSlide, targetStep))
+        } else {
+          prNextMeta.textContent = 'End of deck'
+          const end = document.createElement('div')
+          end.className = 'pr-end'
+          end.textContent = 'End of deck'
+          prNextViewport.appendChild(end)
+        }
       }
     }
     layoutPresenter()
   }
 
+  // Timer persisted in sessionStorage across reloads, auto-started on first forward advance, + wall clock
   let timerRunning = false
   let timerElapsedMs = 0
   let timerStartedAt = 0
+
+  function saveTimerState() {
+    try {
+      sessionStorage.setItem(TIMER_KEY, JSON.stringify({ running: timerRunning, elapsedMs: timerElapsedMs, startedAt: timerStartedAt }))
+    } catch {}
+  }
+
+  function loadTimerState() {
+    try {
+      const raw = sessionStorage.getItem(TIMER_KEY)
+      if (!raw) return
+      const s = JSON.parse(raw)
+      if (typeof s.elapsedMs === 'number' && Number.isFinite(s.elapsedMs) && s.elapsedMs >= 0) timerElapsedMs = s.elapsedMs
+      if (s.running && typeof s.startedAt === 'number' && Number.isFinite(s.startedAt)) {
+        timerRunning = true
+        timerStartedAt = s.startedAt
+      } else {
+        timerRunning = false
+        timerStartedAt = 0
+      }
+    } catch {}
+  }
+
+  function startTimerIfIdle() {
+    if (!isPresenter || applyingRemote) return
+    if (!timerRunning && timerElapsedMs === 0) {
+      timerStartedAt = Date.now()
+      timerRunning = true
+      if (prTimerToggle) prTimerToggle.textContent = 'Pause'
+      saveTimerState()
+      tickClock()
+    }
+  }
+
   function formatClock(ms) {
-    const total = Math.floor(ms / 1000)
+    const total = Math.max(0, Math.floor(ms / 1000))
     const m = String(Math.floor(total / 60)).padStart(2, '0')
     const s = String(total % 60).padStart(2, '0')
     return `${m}:${s}`
   }
-  function tickClock() {
-    if (!prClock) return
-    const ms = timerRunning ? timerElapsedMs + (Date.now() - timerStartedAt) : timerElapsedMs
-    prClock.textContent = formatClock(ms)
+
+  function formatWallClock(d) {
+    const hh = String(d.getHours()).padStart(2, '0')
+    const mm = String(d.getMinutes()).padStart(2, '0')
+    return `${hh}:${mm}`
   }
+
+  function tickClock() {
+    if (prClock) {
+      const ms = timerRunning ? timerElapsedMs + (Date.now() - timerStartedAt) : timerElapsedMs
+      prClock.textContent = formatClock(ms)
+    }
+    if (prWallClock) prWallClock.textContent = formatWallClock(new Date())
+  }
+
   if (isPresenter) {
+    loadTimerState()
+    if (prTimerToggle) prTimerToggle.textContent = timerRunning ? 'Pause' : 'Start'
+    tickClock()
     setInterval(tickClock, 500)
     prTimerToggle.addEventListener('click', () => {
       if (timerRunning) {
         timerElapsedMs += Date.now() - timerStartedAt
         timerRunning = false
+        timerStartedAt = 0
         prTimerToggle.textContent = 'Start'
       } else {
         timerStartedAt = Date.now()
         timerRunning = true
         prTimerToggle.textContent = 'Pause'
       }
+      saveTimerState()
       tickClock()
     })
     prTimerReset.addEventListener('click', () => {
       timerRunning = false
       timerElapsedMs = 0
+      timerStartedAt = 0
       prTimerToggle.textContent = 'Start'
+      saveTimerState()
       tickClock()
     })
     prPrev.addEventListener('click', prev)
     prNext.addEventListener('click', next)
     prReplay.addEventListener('click', replay)
+    if (prCopyPng) prCopyPng.addEventListener('click', () => copyCurrentSlidePng())
     prTheme.addEventListener('click', toggleTheme)
     prOpenAudience.addEventListener('click', () => openCompanionWindow(false))
+    prToolLaser.addEventListener('click', () => toggleTool('laser'))
+    prToolPen.addEventListener('click', () => toggleTool('pen'))
+    prToolHighlighter.addEventListener('click', () => toggleTool('highlighter'))
+    prToolSpotlight.addEventListener('click', () => toggleTool('spotlight'))
+    prToolUndo.addEventListener('click', undoStroke)
+    prToolClear.addEventListener('click', clearCurrentSlideInk)
+    prToolCurtain.addEventListener('click', () => setCurtain(!curtainOn))
+    prSwatches.forEach((btn) => {
+      btn.addEventListener('click', () => setColorSlot(Number(btn.dataset.color)))
+    })
     new ResizeObserver(layoutPresenter).observe(presenterShell)
+  } else {
+    new ResizeObserver(() => {
+      resizeInkCanvases()
+      renderSpotlight()
+      sendAudienceGeom(false)
+      fitDisplayMath(slides[index])
+    }).observe(deck)
+    window.addEventListener('resize', () => {
+      resizeInkCanvases()
+      renderSpotlight()
+      sendAudienceGeom(false)
+      fitDisplayMath(slides[index])
+    })
   }
 
+  // Copy Slide as 2x PNG (Colloquium-inspired client-side <foreignObject> SVG -> 2x retina Canvas)
+  let copyingSlidePng = false
+  const assetDataUrlCache = new Map()
+  const stylesheetTextCache = new Map()
+
+  function slidePngFilename() {
+    const rawStem = (deck.dataset.deckId || location.pathname.split('/').pop() || 'deck').replace(/\.html?$/i, '')
+    const stem = rawStem.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'deck'
+    return `${stem}-slide-${index + 1}.png`
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(reader.result)
+      reader.onerror = () => reject(reader.error || new Error('FileReader failed'))
+      reader.readAsDataURL(blob)
+    })
+  }
+
+  async function fetchAsDataUrl(resolvedUrl) {
+    if (assetDataUrlCache.has(resolvedUrl)) return assetDataUrlCache.get(resolvedUrl)
+    const promise = (async () => {
+      const res = await fetch(resolvedUrl)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const blob = await res.blob()
+      return await blobToDataUrl(blob)
+    })()
+    assetDataUrlCache.set(resolvedUrl, promise)
+    try {
+      return await promise
+    } catch (err) {
+      assetDataUrlCache.delete(resolvedUrl)
+      throw err
+    }
+  }
+
+  async function imageToDataUrl(url, origImg) {
+    if (!url || url.startsWith('data:')) return url
+    let resolved
+    try {
+      resolved = new URL(url, document.baseURI).href
+    } catch {
+      return null
+    }
+    try {
+      return await fetchAsDataUrl(resolved)
+    } catch {
+      if (origImg && origImg.complete && origImg.naturalWidth > 0) {
+        try {
+          const c = document.createElement('canvas')
+          c.width = origImg.naturalWidth
+          c.height = origImg.naturalHeight
+          c.getContext('2d').drawImage(origImg, 0, 0)
+          const dataUrl = c.toDataURL('image/png')
+          assetDataUrlCache.set(resolved, Promise.resolve(dataUrl))
+          return dataUrl
+        } catch {}
+      }
+      return null
+    }
+  }
+
+  async function fetchStylesheetText(href) {
+    if (stylesheetTextCache.has(href)) return stylesheetTextCache.get(href)
+    const promise = fetch(href).then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return res.text()
+    })
+    stylesheetTextCache.set(href, promise)
+    try {
+      return await promise
+    } catch (err) {
+      stylesheetTextCache.delete(href)
+      throw err
+    }
+  }
+
+  function preferWoff2FontSources(css) {
+    return css.replace(/src\s*:\s*([^;{}]+);/gi, (full, value) => {
+      if (!/woff2/i.test(value)) return full
+      const woff2 = value.match(/url\([^)]+\)\s*format\(\s*["']?woff2["']?\s*\)/i)
+      return woff2 ? `src: ${woff2[0]};` : full
+    })
+  }
+
+  async function inlineCssUrls(css, baseUrl) {
+    const urlRe = /url\(\s*(?:"([^"]+)"|'([^']+)'|([^)"'\s]+))\s*\)/g
+    const uniqueUrls = new Set()
+    let m
+    while ((m = urlRe.exec(css)) !== null) {
+      const rawUrl = m[1] || m[2] || m[3] || ''
+      if (!rawUrl || rawUrl.startsWith('data:') || rawUrl.startsWith('#')) continue
+      uniqueUrls.add(rawUrl)
+    }
+    if (!uniqueUrls.size) return css
+    const resolvedMap = new Map()
+    await Promise.all(
+      Array.from(uniqueUrls).map(async (rawUrl) => {
+        try {
+          const resolved = new URL(rawUrl, baseUrl).href
+          const dataUrl = await fetchAsDataUrl(resolved)
+          resolvedMap.set(rawUrl, dataUrl)
+        } catch {}
+      }),
+    )
+    return css.replace(urlRe, (full, d, s, u) => {
+      const rawUrl = d || s || u || ''
+      const dataUrl = resolvedMap.get(rawUrl)
+      return dataUrl ? `url("${dataUrl}")` : full
+    })
+  }
+
+  function readCssRulesFromDocument(href) {
+    for (const sheet of Array.from(document.styleSheets)) {
+      if (sheet.href !== href) continue
+      try {
+        return Array.from(sheet.cssRules).map((r) => r.cssText).join('\n')
+      } catch {
+        return ''
+      }
+    }
+    return ''
+  }
+
+  async function collectSlideExportCss(exportW, exportH) {
+    const parts = []
+    const links = Array.from(document.head.querySelectorAll('link[rel="stylesheet"][href]'))
+    const externalCss = await Promise.all(
+      links.map(async (link) => {
+        const href = link.href
+        if (!href) return ''
+        try {
+          let css = await fetchStylesheetText(href)
+          css = preferWoff2FontSources(css)
+          return await inlineCssUrls(css, href)
+        } catch {
+          const fallback = readCssRulesFromDocument(href)
+          return fallback ? await inlineCssUrls(fallback, href) : ''
+        }
+      }),
+    )
+    externalCss.forEach((c) => { if (c) parts.push(c) })
+
+    const styles = Array.from(document.head.querySelectorAll('style'))
+    const inlineCss = await Promise.all(
+      styles.map(async (styleEl) => {
+        const raw = styleEl.textContent || ''
+        if (!raw.trim()) return ''
+        if (!raw.includes('url(')) return raw
+        return await inlineCssUrls(raw, document.baseURI)
+      }),
+    )
+    inlineCss.forEach((c) => { if (c) parts.push(c) })
+
+    // Fallback computed Longhand tokens when external CSS cannot be read over strict file:// CORS
+    const rootStyle = getComputedStyle(document.documentElement)
+    const tokenNames = ['--paper', '--paper-2', '--paper-3', '--ink', '--ink-2', '--ink-3', '--rule', '--rule-strong', '--signal', '--alert', '--data-2', '--data-3', '--font-serif', '--font-mono']
+    const tokenDecls = tokenNames
+      .map((name) => {
+        const val = rootStyle.getPropertyValue(name).trim()
+        return val ? `${name}: ${val};` : ''
+      })
+      .filter(Boolean)
+      .join(' ')
+
+    parts.push(`
+:root { ${tokenDecls} }
+html, body {
+  margin: 0 !important;
+  padding: 0 !important;
+  width: ${exportW}px !important;
+  height: ${exportH}px !important;
+  overflow: hidden !important;
+  background: var(--paper) !important;
+  color: var(--ink) !important;
+  font-family: var(--font-serif) !important;
+}
+.deck {
+  position: relative !important;
+  inset: auto !important;
+  left: 0 !important;
+  top: 0 !important;
+  transform: none !important;
+  width: ${exportW}px !important;
+  height: ${exportH}px !important;
+  overflow: hidden !important;
+  container: stage / size !important;
+  background: var(--paper) !important;
+}
+.slide {
+  opacity: 1 !important;
+  visibility: visible !important;
+  transition: none !important;
+}
+.slide *, .slide *::before, .slide *::after {
+  animation: none !important;
+  transition: none !important;
+}
+.embed-stage, .vid-sound { display: none !important; }
+`)
+    return parts.join('\n')
+  }
+
+  function loadImageEl(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image()
+      img.onload = () => {
+        if (typeof img.decode === 'function') {
+          img.decode().then(() => resolve(img), () => resolve(img))
+        } else {
+          resolve(img)
+        }
+      }
+      img.onerror = () => reject(new Error('Failed to load rendered slide SVG'))
+      img.src = src
+    })
+  }
+
+  async function renderCurrentSlidePng(scale = 2) {
+    const slide = slides[index]
+    if (!slide) throw new Error('No active slide')
+
+    if (document.fonts && document.fonts.ready) {
+      try { await document.fonts.ready } catch {}
+    }
+
+    const exportW = 1280
+    const exportH = 720
+    const clone = slide.cloneNode(true)
+    clone.classList.add('is-active', 'is-settled')
+    clone.removeAttribute('aria-hidden')
+    clone.querySelectorAll('.is-live').forEach((el) => el.classList.remove('is-live'))
+    clone.querySelectorAll('.fig-zoom-source').forEach((el) => el.classList.remove('fig-zoom-source'))
+
+    // Replace <video> with poster image and strip live <iframe> so placeholder shows
+    clone.querySelectorAll('video').forEach((v) => {
+      const poster = v.getAttribute('poster') || ''
+      const img = document.createElement('img')
+      img.src = poster
+      img.alt = ''
+      img.className = 'vid-poster-thumb'
+      v.replaceWith(img)
+    })
+    clone.querySelectorAll('iframe, .vid-sound').forEach((el) => el.remove())
+
+    // Inline <img> sources
+    const origImgs = Array.from(slide.querySelectorAll('img'))
+    const cloneImgs = Array.from(clone.querySelectorAll('img'))
+    await Promise.all(
+      cloneImgs.map(async (cloneImg, idx) => {
+        const origImg = origImgs[idx] || null
+        const src = (origImg && origImg.currentSrc) || cloneImg.getAttribute('src') || ''
+        if (!src || src.startsWith('data:')) return
+        const dataUrl = await imageToDataUrl(src, origImg)
+        if (dataUrl) {
+          cloneImg.setAttribute('src', dataUrl)
+          cloneImg.removeAttribute('srcset')
+        }
+      }),
+    )
+
+    // Inline SVG <image> hrefs
+    const svgImages = Array.from(clone.querySelectorAll('svg image'))
+    await Promise.all(
+      svgImages.map(async (svgImg) => {
+        const href = svgImg.getAttribute('href') || svgImg.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || ''
+        if (!href || href.startsWith('data:')) return
+        const dataUrl = await imageToDataUrl(href, null)
+        if (dataUrl) {
+          svgImg.setAttribute('href', dataUrl)
+          if (svgImg.hasAttributeNS('http://www.w3.org/1999/xlink', 'href')) {
+            svgImg.setAttributeNS('http://www.w3.org/1999/xlink', 'href', dataUrl)
+          }
+        }
+      }),
+    )
+
+    // Replace live <canvas> elements inside the slide with PNG snapshots
+    const origCanvases = Array.from(slide.querySelectorAll('canvas'))
+    const cloneCanvases = Array.from(clone.querySelectorAll('canvas'))
+    origCanvases.forEach((origCanvas, idx) => {
+      const cloneCanvas = cloneCanvases[idx]
+      if (!cloneCanvas) return
+      try {
+        const img = document.createElement('img')
+        img.src = origCanvas.toDataURL('image/png')
+        img.className = cloneCanvas.className
+        img.style.cssText = cloneCanvas.style.cssText
+        if (!img.style.width && origCanvas.offsetWidth) img.style.width = `${origCanvas.offsetWidth}px`
+        if (!img.style.height && origCanvas.offsetHeight) img.style.height = `${origCanvas.offsetHeight}px`
+        cloneCanvas.replaceWith(img)
+      } catch {}
+    })
+
+    // Inline url(...) inside inline styles
+    const styledEls = [clone, ...clone.querySelectorAll('[style*="url("]')]
+    await Promise.all(
+      styledEls.map(async (el) => {
+        const styleAttr = el.getAttribute('style')
+        if (!styleAttr || !styleAttr.includes('url(')) return
+        const inlined = await inlineCssUrls(styleAttr, document.baseURI)
+        el.setAttribute('style', inlined)
+      }),
+    )
+
+    const cssText = await collectSlideExportCss(exportW, exportH)
+    const xhtmlNs = 'http://www.w3.org/1999/xhtml'
+    const htmlEl = document.createElementNS(xhtmlNs, 'html')
+    htmlEl.setAttribute('data-theme', document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+    htmlEl.setAttribute('class', 'js')
+    const bodyEl = document.createElementNS(xhtmlNs, 'body')
+    const deckEl = document.createElementNS(xhtmlNs, 'div')
+    deckEl.setAttribute('class', 'deck')
+    deckEl.appendChild(clone)
+    bodyEl.appendChild(deckEl)
+    htmlEl.appendChild(bodyEl)
+
+    const xhtml = new XMLSerializer().serializeToString(htmlEl)
+    const safeCss = cssText.replace(/\]\]>/g, ']]]]><![CDATA[>')
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${exportW}" height="${exportH}" viewBox="0 0 ${exportW} ${exportH}">` +
+      `<style><![CDATA[${safeCss}]]></style>` +
+      `<foreignObject x="0" y="0" width="${exportW}" height="${exportH}">${xhtml}</foreignObject>` +
+      `</svg>`
+
+    const svgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
+    const img = await loadImageEl(svgUrl)
+
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(exportW * scale)
+    canvas.height = Math.round(exportH * scale)
+    const ctx = canvas.getContext('2d')
+    ctx.scale(scale, scale)
+    ctx.fillStyle = resolveCssColor('--paper')
+    ctx.fillRect(0, 0, exportW, exportH)
+    ctx.drawImage(img, 0, 0, exportW, exportH)
+
+    // WebKit/Safari double-rAF settle for embedded data-URI fonts and images inside <foreignObject>
+    const isWebKit = /^((?!chrome|android).)*safari/i.test(navigator.userAgent)
+    if (isWebKit) {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      ctx.fillStyle = resolveCssColor('--paper')
+      ctx.fillRect(0, 0, exportW, exportH)
+      ctx.drawImage(img, 0, 0, exportW, exportH)
+    }
+
+    // Composite any persistent ink / highlighter strokes drawn on this slide
+    const sid = currentSlideId()
+    const slideStrokes = persistentStrokes.filter((s) => s.slide === sid && s.step <= step)
+    if (slideStrokes.length) {
+      const isDark = document.documentElement.dataset.theme === 'dark'
+      ctx.save()
+      ctx.globalCompositeOperation = isDark ? 'screen' : 'multiply'
+      for (const s of slideStrokes) {
+        if ((s.baseTool || s.tool) === 'highlighter') drawStrokeOn(ctx, s, exportW, exportH, 1)
+      }
+      ctx.restore()
+      for (const s of slideStrokes) {
+        if ((s.baseTool || s.tool) !== 'highlighter') drawStrokeOn(ctx, s, exportW, exportH, 1)
+      }
+    }
+
+    return await new Promise((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob)
+        else reject(new Error('Canvas toBlob returned null'))
+      }, 'image/png')
+    })
+  }
+
+  async function copyCurrentSlidePng() {
+    if (copyingSlidePng) return null
+    copyingSlidePng = true
+    if (prCopyPng) prCopyPng.setAttribute('aria-busy', 'true')
+    if (ovCopyPng) ovCopyPng.setAttribute('aria-busy', 'true')
+
+    let renderError = null
+    const blobPromise = renderCurrentSlidePng(2).catch((err) => {
+      renderError = err
+      throw err
+    })
+
+    try {
+      const canWriteImage = Boolean(
+        navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof ClipboardItem !== 'undefined',
+      )
+      if (canWriteImage) {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })])
+          const blob = await blobPromise
+          showToast('Copied slide 2x PNG')
+          return blob
+        } catch {
+          if (renderError) throw renderError
+          const blob = await blobPromise
+          try {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+            showToast('Copied slide 2x PNG')
+            return blob
+          } catch {
+            const filename = slidePngFilename()
+            downloadBlob(blob, filename)
+            showToast(`Downloaded ${filename}`)
+            return blob
+          }
+        }
+      }
+      const blob = await blobPromise
+      const filename = slidePngFilename()
+      downloadBlob(blob, filename)
+      showToast(`Downloaded ${filename}`)
+      return blob
+    } catch (err) {
+      console.error('DeckStage: failed to copy slide PNG', err)
+      showToast('Could not copy slide PNG')
+      return null
+    } finally {
+      copyingSlidePng = false
+      if (prCopyPng) prCopyPng.removeAttribute('aria-busy')
+      if (ovCopyPng) ovCopyPng.removeAttribute('aria-busy')
+    }
+  }
+
+  // Numeric Q&A slide jump (when tool.kind === 'off' and overview is closed)
+  let slideNumberBuffer = ''
+  let slideNumberTimer = null
+  const SLIDE_NUM_DELAY = 700
+
+  function clearSlideNumberBuffer() {
+    slideNumberBuffer = ''
+    clearTimeout(slideNumberTimer)
+    slideNumberTimer = null
+  }
+
+  function commitSlideNumberBuffer() {
+    if (!slideNumberBuffer) return
+    const num = parseInt(slideNumberBuffer, 10)
+    clearSlideNumberBuffer()
+    if (num >= 1 && num <= slides.length) {
+      if (overview.open) setOverview(false)
+      go(num - 1, { atEnd: true, cause: 'jump' })
+      hideToast()
+    } else {
+      showToast(`No slide ${num}`, { duration: 1300 })
+    }
+  }
+
+  function appendSlideNumberDigit(digit) {
+    slideNumberBuffer += digit
+    clearTimeout(slideNumberTimer)
+    const maxDigits = Math.max(2, String(slides.length).length)
+    if (slideNumberBuffer.length >= maxDigits) {
+      commitSlideNumberBuffer()
+      return
+    }
+    showToast(`Jump to slide ${slideNumberBuffer}...`, { duration: SLIDE_NUM_DELAY + 250 })
+    slideNumberTimer = setTimeout(commitSlideNumberBuffer, SLIDE_NUM_DELAY)
+  }
+
+  function removeSlideNumberDigit() {
+    slideNumberBuffer = slideNumberBuffer.slice(0, -1)
+    clearTimeout(slideNumberTimer)
+    if (slideNumberBuffer) {
+      showToast(`Jump to slide ${slideNumberBuffer}...`, { duration: SLIDE_NUM_DELAY + 250 })
+      slideNumberTimer = setTimeout(commitSlideNumberBuffer, SLIDE_NUM_DELAY)
+    } else {
+      hideToast()
+    }
+  }
+
+  // Update optional Chapter Bar & auto-highlighting .toc-list agendas
+  function syncChaptersUI() {
+    const cur = slides[index]
+    const curChIdx = slideChapterIdx[index]
+    const curChName = curChIdx >= 0 ? chapters[curChIdx].title : null
+
+    if (chapterBar && chapterBarItems.length) {
+      const hideBar =
+        'hideProgress' in cur.dataset ||
+        cur.dataset.chapter === 'none' ||
+        cur.classList.contains('is-embed') ||
+        cur.classList.contains('is-video')
+      chapterBar.hidden = hideBar
+      chapterBarItems.forEach(({ btn, ch }) => {
+        let pct = 0
+        if (index > ch.end) pct = 100
+        else if (index >= ch.start && index <= ch.end) {
+          const span = ch.end - ch.start + 1
+          pct = Math.round(((index - ch.start + 1) / span) * 100)
+        }
+        btn.style.setProperty('--ch-progress', `${pct}%`)
+        btn.classList.toggle('is-done', index > ch.end)
+        btn.classList.toggle('is-current', index >= ch.start && index <= ch.end)
+      })
+    }
+
+    // Auto-highlight .toc-list on the active slide
+    cur.querySelectorAll('.toc-list').forEach((list) => {
+      const lis = Array.from(list.querySelectorAll(':scope > li'))
+      let matched = false
+      lis.forEach((li) => {
+        const key = (li.dataset.chapter || li.textContent || '').trim().toLowerCase()
+        const isMatch = Boolean(curChName && key === curChName.trim().toLowerCase())
+        li.classList.toggle('is-current', isMatch)
+        if (isMatch) matched = true
+      })
+      list.classList.toggle('has-current', matched)
+    })
+  }
+
+  // Bind clickable .toc-list chapter jumps
+  deck.querySelectorAll('.toc-list li[data-chapter]').forEach((li) => {
+    li.addEventListener('click', (e) => {
+      e.stopPropagation()
+      const targetName = (li.dataset.chapter || '').trim().toLowerCase()
+      const ch = chapters.find((c) => c.title.trim().toLowerCase() === targetName)
+      if (ch) go(ch.start, { cause: 'enter' })
+    })
+  })
+
+  let renderedSlideIdx = -1
   function render(cause) {
+    const slideChanged = renderedSlideIdx !== index
+    renderedSlideIdx = index
+    if (slideChanged) {
+      if (zoomed) closeImageZoom(true, false)
+      clearFadingGroups()
+      if (spotState.snap) {
+        spotState.snap = null
+        renderSpotlight()
+      }
+      if (activeCiteTargetEl && !slides[index].contains(activeCiteTargetEl)) {
+        activeCiteTargetEl.classList.remove('is-cite-target')
+        activeCiteTargetEl = null
+      }
+    } else if (spotState.snap) {
+      spotState.snap = null
+      renderSpotlight()
+    }
+
     slides.forEach((s, i) => {
       s.classList.toggle('is-active', i === index)
       s.setAttribute('aria-hidden', i === index ? 'false' : 'true')
@@ -654,20 +3271,30 @@
     } else {
       cur.classList.add('is-settled')
     }
+
+    // Progress hairline: fills to 100% on the last main slide and stays full through appendix slides
+    const pastMain = index >= mainSlides - 1
+    const clampedIdx = Math.min(index, mainSlides - 1)
+    const pct = mainSlides > 1 ? Math.min(100, Math.round((clampedIdx / (mainSlides - 1)) * 100)) : 100
+    progressTrack.dataset.progress = String(pct)
+    progressTrack.classList.toggle('is-full', pastMain)
     segs.forEach((seg, i) => {
-      seg.classList.toggle('is-done', i < index)
-      seg.classList.toggle('is-current', i === index)
+      seg.classList.toggle('is-done', i < clampedIdx || (pastMain && i < mainSlides - 1))
+      seg.classList.toggle('is-current', i === clampedIdx)
     })
+
     items.forEach((btn, i) => {
       btn.classList.toggle('is-current', i === index)
       if (i === index) btn.setAttribute('aria-current', 'true')
       else btn.removeAttribute('aria-current')
     })
+
     progressTrack.hidden = 'hideProgress' in cur.dataset
-    ovPos.textContent = `Slide ${index + 1} of ${slides.length}.`
+    ovPos.textContent = formatSlidePos(index, { dot: true })
     ovTitle.textContent = cur.dataset.title || ''
     notesText.textContent = cur.dataset.notes || ''
-    if (smPos) smPos.textContent = `Slide ${index + 1} of ${slides.length}`
+    if (smPos) smPos.textContent = formatSlidePos(index)
+
     const hasEmbed = Boolean(embeds[index])
     if (smEmbedSep) smEmbedSep.hidden = !hasEmbed
     if (smReload) smReload.hidden = !hasEmbed
@@ -675,27 +3302,45 @@
     if (smEmbedDiv) smEmbedDiv.hidden = !hasEmbed
     if (smMenuReload) smMenuReload.hidden = !hasEmbed
     if (smMenuOpen) smMenuOpen.hidden = !hasEmbed
+
     const hash = `#${index + 1}`
     if (location.hash !== hash) history.replaceState(null, '', hash)
+
     syncVideos()
     syncEmbeds()
+    syncChaptersUI()
     updatePresenter()
-    postSync({
+    requestInkDraw()
+    requestAnimationFrame(() => fitDisplayMath(cur))
+
+    const stateMsg = {
       type: 'state',
       index,
       step,
       cause,
       theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
-    })
+      curtain: curtainOn,
+    }
+    if (!isPresenter) {
+      const g = getAudienceGeom()
+      stateMsg.w = g.w
+      stateMsg.h = g.h
+    }
+    postSync(stateMsg)
   }
 
   function go(nextIndex, { atEnd = false, cause = 'jump' } = {}) {
+    clearSlideNumberBuffer()
+    const prevIdx = index
     index = Math.max(0, Math.min(slides.length - 1, nextIndex))
     step = atEnd || still ? steps[index].length : 0
+    if (index > prevIdx) startTimerIfIdle()
     render(cause)
   }
 
   function next() {
+    clearSlideNumberBuffer()
+    startTimerIfIdle()
     if (!still && step < steps[index].length) {
       step += 1
       render('step')
@@ -705,6 +3350,7 @@
   }
 
   function prev() {
+    clearSlideNumberBuffer()
     if (!still && step > 0) {
       step -= 1
       render('unstep')
@@ -713,7 +3359,16 @@
     }
   }
 
+  function nextSlide() {
+    if (index < slides.length - 1) go(index + 1, { atEnd: true, cause: 'jump' })
+  }
+
+  function prevSlide() {
+    if (index > 0) go(index - 1, { atEnd: true, cause: 'jump' })
+  }
+
   function replay() {
+    clearSlideNumberBuffer()
     step = still ? steps[index].length : 0
     render('enter')
   }
@@ -721,6 +3376,35 @@
   function hashIndex() {
     const n = parseInt(location.hash.replace('#', ''), 10)
     return Number.isFinite(n) && n >= 1 && n <= slides.length ? n - 1 : -1
+  }
+
+  // Clickable citation handler (#ref-...)
+  function jumpToCitationTarget(href) {
+    if (!href || !href.startsWith('#')) return false
+    const target = document.getElementById(href.slice(1))
+    if (!target) return false
+    const targetSlide = target.closest('.slide')
+    if (!targetSlide) return false
+    const targetIdx = slides.indexOf(targetSlide)
+    if (targetIdx < 0) return false
+    const fromIdx = index
+    citeReturnIndex = fromIdx
+    go(targetIdx, { atEnd: true, cause: 'jump' })
+    if (activeCiteTargetEl) activeCiteTargetEl.classList.remove('is-cite-target')
+    target.classList.add('is-cite-target')
+    activeCiteTargetEl = target
+    showToast(`Reference on slide ${targetIdx + 1}`, {
+      duration: 4500,
+      actionLabel: `Return to slide ${fromIdx + 1} (Alt+←)`,
+      onAction: () => {
+        if (citeReturnIndex >= 0) {
+          const back = citeReturnIndex
+          citeReturnIndex = -1
+          go(back, { atEnd: true, cause: 'jump' })
+        }
+      },
+    })
+    return true
   }
 
   ovPresenter.addEventListener('click', () => {
@@ -731,7 +3415,9 @@
   ovTheme.addEventListener('click', toggleTheme)
   ovFull.addEventListener('click', toggleFullscreen)
   ovClose.addEventListener('click', () => setOverview(false))
+  if (ovCopyPng) ovCopyPng.addEventListener('click', () => copyCurrentSlidePng())
   fsTrigger.addEventListener('click', toggleFullscreen)
+
   if (smToggle) {
     smToggle.addEventListener('click', (e) => {
       e.stopPropagation()
@@ -767,13 +3453,17 @@
       setStageMenu(false)
       setNotes(notesDrawer.hidden)
     })
-    smTheme.addEventListener('click', () => {
-      toggleTheme()
-    })
+    smTheme.addEventListener('click', () => toggleTheme())
     smReplay.addEventListener('click', () => {
       setStageMenu(false)
       replay()
     })
+    if (smCopyPng) {
+      smCopyPng.addEventListener('click', () => {
+        setStageMenu(false)
+        copyCurrentSlidePng()
+      })
+    }
     smFull.addEventListener('click', () => {
       setStageMenu(false)
       toggleFullscreen()
@@ -791,8 +3481,8 @@
     })
   }
 
-  // Native DeckStage bridge for floating HUD and Cmd+[ / Cmd+] iframe escape
-  window.__deckstageNav = (cmd) => {
+  // Native DeckStage bridge for floating HUD, menu bar, and Cmd+[ / Cmd+] iframe escape
+  function dispatchStageCommand(cmd) {
     window.focus()
     if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
       document.activeElement.blur()
@@ -800,24 +3490,44 @@
     switch (cmd) {
       case 'next': next(); break
       case 'prev': prev(); break
+      case 'nextSlide': nextSlide(); break
+      case 'prevSlide': prevSlide(); break
       case 'overview': setOverview(!overview.open); break
       case 'notes': setNotes(notesDrawer.hidden); break
       case 'theme': toggleTheme(); break
       case 'replay': replay(); break
       case 'reloadEmbed': reloadCurrentEmbed(); break
       case 'openEmbed': openCurrentEmbed(); break
+      case 'laser': toggleTool('laser'); break
+      case 'pen': toggleTool('pen'); break
+      case 'highlighter': toggleTool('highlighter'); break
+      case 'spotlight': toggleTool('spotlight'); break
+      case 'curtain': setCurtain(!curtainOn); break
+      case 'clearInk': clearCurrentSlideInk(); break
+      case 'undo': undoStroke(); break
+      case 'toolsOff': setTool({ kind: 'off' }); break
+      case 'copyPng': copyCurrentSlidePng(); break
       default: break
     }
   }
+  window.__deckstageCommand = dispatchStageCommand
+  window.__deckstageNav = dispatchStageCommand
+  window.__deckstageRenderSlidePng = (scale = 2) => renderCurrentSlidePng(scale)
   window.__deckstageState = () => ({
     index: index + 1,
     total: slides.length,
+    mainTotal: mainSlides,
+    isAppendix: isAppendixSlide(index),
     title: slides[index]?.dataset.title || slides[index]?.dataset.part || '',
     theme: document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
     notesOpen: !notesDrawer.hidden,
     overviewOpen: overview.open,
     isEmbed: Boolean(embeds[index]),
     embedUrl: getEmbedUrl(index),
+    tool: tool.kind,
+    colorSlot,
+    curtain: curtainOn,
+    zoomed: Boolean(zoomed),
   })
 
   function onFullscreenChange() {
@@ -838,10 +3548,74 @@
   new ResizeObserver(layoutOverview).observe(ovGrid)
   window.addEventListener('resize', layoutOverview)
 
-  document.addEventListener('keydown', (e) => {
+  function handleDeckKeydown(e) {
+    if (isTextInputTarget(e.target)) return
+
+    // Return from citation jump (Alt+ArrowLeft)
+    if (e.altKey && !e.metaKey && !e.ctrlKey && e.key === 'ArrowLeft' && citeReturnIndex >= 0) {
+      e.preventDefault()
+      const back = citeReturnIndex
+      citeReturnIndex = -1
+      hideToast()
+      go(back, { atEnd: true, cause: 'jump' })
+      return
+    }
+
+    // Cmd+Z / Ctrl+Z undo MUST run before modifier guard
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+      if (!overview.open) {
+        e.preventDefault()
+        undoStroke()
+      }
+      return
+    }
     if (e.metaKey || e.ctrlKey || e.altKey) return
+
+    // Any key dismisses zoomed figure
+    if (zoomed) {
+      e.preventDefault()
+      closeImageZoom(false, true)
+      return
+    }
+
     const k = e.key
-    if (k === 'o' || k === 'O' || k === 'c' || k === 'C') {
+
+    // Shift+C: Copy current slide as 2x PNG
+    if (e.shiftKey && (k === 'C' || k === 'c')) {
+      e.preventDefault()
+      copyCurrentSlidePng()
+      return
+    }
+
+    // Numeric Q&A slide jump when tool.kind === 'off' and overview is closed
+    if (!overview.open && tool.kind === 'off') {
+      if (/^\d$/.test(k)) {
+        e.preventDefault()
+        appendSlideNumberDigit(k)
+        return
+      }
+      if (slideNumberBuffer) {
+        if (k === 'Enter') {
+          e.preventDefault()
+          commitSlideNumberBuffer()
+          return
+        }
+        if (k === 'Backspace') {
+          e.preventDefault()
+          removeSlideNumberDigit()
+          return
+        }
+        if (k === 'Escape') {
+          e.preventDefault()
+          clearSlideNumberBuffer()
+          hideToast()
+          return
+        }
+        clearSlideNumberBuffer()
+      }
+    }
+
+    if (k === 'o' || k === 'O' || (!e.shiftKey && k === 'c')) {
       e.preventDefault()
       setOverview(!overview.open)
       return
@@ -858,6 +3632,12 @@
     }
     if (k === 'w' || k === 'W' || (k === 'P' && e.shiftKey)) {
       e.preventDefault()
+      if (isPresenter && isNativeStage) {
+        try {
+          window.webkit?.messageHandlers?.deckSync?.postMessage({ type: 'focusAudience', sender: tabId, seq: ++txSeq, ts: Date.now() })
+        } catch {}
+        return
+      }
       openCompanionWindow(!isPresenter)
       return
     }
@@ -877,22 +3657,75 @@
       return
     }
     if (k === 'm' || k === 'M') {
-      if (isNativeStage || isPresenter || overview.open) return
       if (videos[index]) {
         e.preventDefault()
         videoKey(k)
         return
       }
+      if (isNativeStage || isPresenter) return
       e.preventDefault()
       setStageMenu(stageMenuPanel.hidden)
       return
     }
     if (k === 'Escape') {
+      e.preventDefault()
       if (stageMenuPanel && !stageMenuPanel.hidden) {
         setStageMenu(false)
         return
       }
-      if (!notesDrawer.hidden) setNotes(false)
+      if (!notesDrawer.hidden) {
+        setNotes(false)
+        return
+      }
+      if (curtainOn) setCurtain(false)
+      if (tool.kind !== 'off') setTool({ kind: 'off' })
+      if (fadingGroups.length) {
+        clearFadingGroups()
+        postSync({ type: 'ink-remove', ids: [], clearFading: true })
+      }
+      return
+    }
+    // Black curtain (b or Logitech clicker '.')
+    if (k === 'b' || k === 'B' || k === '.') {
+      e.preventDefault()
+      setCurtain(!curtainOn)
+      return
+    }
+    // Annotation & pointer tools
+    if (k === 'l' || k === 'L') {
+      e.preventDefault()
+      toggleTool('laser')
+      return
+    }
+    if (k === 'd' || k === 'D') {
+      e.preventDefault()
+      toggleTool('pen')
+      return
+    }
+    if (k === 'h' || k === 'H') {
+      e.preventDefault()
+      toggleTool('highlighter')
+      return
+    }
+    if (k === 'i' || k === 'I') {
+      e.preventDefault()
+      toggleTool('spotlight')
+      return
+    }
+    if (k === 'x' || k === 'X') {
+      e.preventDefault()
+      clearCurrentSlideInk()
+      return
+    }
+    // Ink palette 1-4 active when laser / pen / highlighter is on
+    if (isInkTool() && (k === '1' || k === '2' || k === '3' || k === '4')) {
+      e.preventDefault()
+      setColorSlot(Number(k))
+      return
+    }
+    if (tool.kind === 'spotlight' && (k === '[' || k === ']')) {
+      e.preventDefault()
+      adjustSpotlightRadius(k === ']' ? 0.02 : -0.02)
       return
     }
     if (videoKey(k)) {
@@ -913,6 +3746,12 @@
       } else {
         prev()
       }
+    } else if (k === 'ArrowDown') {
+      e.preventDefault()
+      nextSlide()
+    } else if (k === 'ArrowUp') {
+      e.preventDefault()
+      prevSlide()
     } else if (k === 'Home') {
       e.preventDefault()
       go(0)
@@ -923,12 +3762,51 @@
       e.preventDefault()
       replay()
     }
+  }
+
+  document.addEventListener('keydown', handleDeckKeydown)
+
+  let clickDownX = 0
+  let clickDownY = 0
+  deck.addEventListener('mousedown', (e) => {
+    clickDownX = e.clientX
+    clickDownY = e.clientY
   })
 
   deck.addEventListener('click', (e) => {
-    if (overview.open || isPresenter) return
-    if (e.target.closest('a, button, video, iframe, input, select, textarea, summary, [contenteditable], .stage-menu-zone, .slide.is-embed')) return
+    if (slideNumberBuffer) {
+      clearSlideNumberBuffer()
+      hideToast()
+    }
+    if (zoomed) {
+      closeImageZoom(false, true)
+      return
+    }
+    // Clickable citation link (#ref-...)
+    const citeLink = e.target.closest('a.cite-link')
+    if (citeLink) {
+      const href = citeLink.getAttribute('href')
+      if (href && href.startsWith('#') && jumpToCitationTarget(href)) {
+        e.preventDefault()
+        e.stopPropagation()
+        return
+      }
+    }
+
+    if (overview.open || isPresenter || curtainOn || tool.kind !== 'off') return
+    if (performance.now() - lastDrawAt < 350) return
+    if (e.target.closest('a, button, video, iframe, input, select, textarea, summary, [contenteditable], .stage-menu-zone, .slide.is-embed, .chapter-bar, .toc-list li[data-chapter]')) return
+    if (Math.hypot(e.clientX - clickDownX, e.clientY - clickDownY) > 8) return
+    if (e.detail > 1) return
     if (String(window.getSelection?.() || '')) return
+
+    // Click-to-zoom dense research figures
+    const hit = findZoomableImageAtPoint(e.clientX, e.clientY)
+    if (hit) {
+      openImageZoom(hit.img, hit.imgIndex, true)
+      return
+    }
+
     if (e.clientX < window.innerWidth * 0.2) prev()
     else next()
   })
@@ -937,7 +3815,7 @@
   document.addEventListener(
     'touchstart',
     (e) => {
-      touchX = !overview.open && !isPresenter && e.touches.length === 1 ? e.touches[0].clientX : null
+      touchX = !overview.open && !isPresenter && !curtainOn && !zoomed && tool.kind === 'off' && e.touches.length === 1 ? e.touches[0].clientX : null
     },
     { passive: true },
   )
@@ -957,18 +3835,28 @@
     if (i >= 0 && i !== index) go(i, { atEnd: true })
   })
 
-  try {
-    if (localStorage.getItem(THEME_KEY) === 'dark') {
-      applyingRemote = true
-      setTheme('dark')
-      applyingRemote = false
-    }
-  } catch {}
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => fitDisplayMath(slides[index])).catch(() => {})
+  }
 
+  // Initial theme & slide restore without clobbering an already-open peer window
   applyingRemote = true
+  try {
+    if (localStorage.getItem(THEME_KEY) === 'dark') setTheme('dark')
+  } catch {}
   const start = hashIndex()
   if (start >= 0) go(start, { atEnd: true })
   else go(0, { cause: 'enter' })
   applyingRemote = false
-  postSync({ type: 'hello' })
+  syncToolUI()
+  resizeInkCanvases()
+
+  if (isPresenter) {
+    postSync({ type: 'hello', role: 'presenter' })
+  } else {
+    const g = getAudienceGeom()
+    lastSentGeomW = g.w
+    lastSentGeomH = g.h
+    postSync({ type: 'hello', role: 'audience', w: g.w, h: g.h, index, step })
+  }
 })()

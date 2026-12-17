@@ -6,7 +6,7 @@
     <title>DeckStage</title>
     <meta
       name="description"
-      content="Longhand HTML slide kit, explanatory diagram reference deck, talk craft playbook, and native macOS Keynote-grade presenter."
+      content="Longhand HTML slide kit, live annotation and research-talk engine, explanatory diagram reference deck, talk craft playbook, and native macOS Keynote-grade presenter."
     />
     <link rel="stylesheet" href="./kit/tokens.css" />
     <style>
@@ -45,7 +45,7 @@
 
       .lede {
         margin: 1rem 0 0;
-        max-width: 48ch;
+        max-width: 52ch;
         font-size: clamp(1.18rem, 1.8vw, 1.48rem);
         line-height: 1.42;
         color: var(--ink-2);
@@ -125,17 +125,17 @@
     <main>
       <h1>DeckStage</h1>
       <p class="lede">
-        A complete custom HTML presentation system: Longhand Monograph Spread slide kit, explanatory diagram reference deck, conference talk craft guides, and a native macOS stage presenter.
+        A complete custom HTML presentation system: Longhand Monograph Spread slide kit, live annotation and research-talk engine, explanatory diagram reference deck, conference talk craft guides, and a native macOS stage presenter.
       </p>
       <hr class="rule" />
       <ul class="catalog">
         <li>
           <a class="k" href="./kit/starter/">Starter deck</a>
-          <p class="desc">Runnable 6-slide Longhand starter deck with causal click steps, full-bleed embedded webpage slide (<code>fleacircus.dev</code>), hover Stage Menu (<code>m</code>), visual miniature Overview (<code>o</code>), synced Presenter Console (<code>w</code>), and 16:9 PDF export.</p>
+          <p class="desc">Runnable 8-slide Longhand starter deck (7 main plus <code>data-appendix</code> backup) showcasing causal click steps, click-to-zoom figures, Longhand LLM traces, floating footnotes and clickable citations, auto-fit display math, full-bleed embed (<code>fleacircus.dev</code>), numeric Q&amp;A slide jump, Copy 2x PNG (<code>Shift+C</code>), Laser/Pen/Highlighter/Spotlight/Curtain, and 16:9 PDF export.</p>
         </li>
         <li>
           <a class="k" href="./kit/starter/?presenter=1">Presenter Console</a>
-          <p class="desc">Open alongside the starter deck to test real-time <code>BroadcastChannel</code> sync with live current and next slide previews, stopwatch, and speaker notes.</p>
+          <p class="desc">Open alongside the starter deck to test projector-matched geometry lock, next-step preview, persisted stopwatch plus wall clock, presenter-only annotation toolstrip (<code>l</code>/<code>d</code>/<code>h</code>/<code>i</code>/<code>b</code>), synced figure click-to-zoom, and 2x PNG capture.</p>
         </li>
         <li>
           <a class="k" href="./references/decks/diagrams/">Diagram Reference deck</a>
@@ -143,11 +143,11 @@
         </li>
         <li>
           <a class="k" href="https://github.com/adityavkk/deckstage/tree/main/stage">Native macOS stage</a>
-          <p class="desc">Zero-dependency Swift <code>WKWebView</code> presenter (<code>DeckStage.app</code>) with a double-clickable GUI Launcher, hover-revealed floating Stage Bar (<code>Cmd+K</code>), Keynote-grade menu-bar/Dock lock on 1 or 2 screens, and <code>Cmd+[</code> / <code>Cmd+]</code> iframe escape.</p>
+          <p class="desc">Zero-dependency Swift <code>WKWebView</code> presenter (<code>DeckStage.app</code>) with GUI Launcher, floating Stage Bar (<code>Cmd+K</code>), 1- and 2-screen Stage Lock, display-sleep lock, HDMI hot-plug recovery, <code>Cmd+[</code> / <code>Cmd+]</code> iframe escape, and zero-permission native live-demo overlay (<code>Ctrl+Option+L/D/I/X/B/Return</code>).</p>
         </li>
         <li>
-          <a class="k" href="https://github.com/adityavkk/deckstage/tree/main/docs">Design &amp; talk craft</a>
-          <p class="desc"><code>DESIGN.md</code> (Longhand Monograph Spread), <code>talk-craft-research.md</code> (conference talk playbook and 6-persona review rubric), and <code>SKILL.md</code> for AI-assisted deck authoring.</p>
+          <a class="k" href="https://github.com/adityavkk/deckstage/tree/main/docs">Design, craft &amp; research</a>
+          <p class="desc"><code>DESIGN.md</code> (Longhand Monograph Spread), <code>talk-craft-research.md</code> (conference talk playbook and 6-persona review rubric), <code>custom-presentation-research.md</code> (stage architecture and Colloquium audit), and <code>SKILL.md</code> for AI-assisted deck authoring.</p>
         </li>
       </ul>
       <p class="foot">Separate the deck from the stage. Source at <a href="https://github.com/adityavkk/deckstage">github.com/adityavkk/deckstage</a>.</p>

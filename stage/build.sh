@@ -54,11 +54,14 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-echo "Compiling DeckStage (arm64 macOS, Swift + AppKit + WebKit)..."
+echo "Compiling DeckStage (arm64 macOS, Swift + AppKit + WebKit + Carbon + IOKit + QuartzCore)..."
 swiftc \
   -O \
   -framework AppKit \
   -framework WebKit \
+  -framework Carbon \
+  -framework IOKit \
+  -framework QuartzCore \
   "$DIR/main.swift" \
   -o "$BIN"
 

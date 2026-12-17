@@ -1,9 +1,12 @@
 import AppKit
+import Carbon.HIToolbox
 import Foundation
+import IOKit.pwr_mgt
+import QuartzCore
 import UniformTypeIdentifiers
 import WebKit
 
-// MARK: - CLI Parsing
+// MARK: - CLI Parsing & Display Identity
 
 struct LaunchConfig {
     var targetURL: URL?
@@ -15,9 +18,16 @@ struct LaunchConfig {
     var startWindowed: Bool
 }
 
+extension NSScreen {
+    var displayID: CGDirectDisplayID? {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)
+            .map { CGDirectDisplayID($0.uint32Value) }
+    }
+}
+
 func printUsage() {
     let text = """
-    DeckStage — Native macOS Keynote-grade stage presenter for HTML slide decks.
+    DeckStage - Native macOS Keynote-grade stage presenter for HTML slide decks.
 
     Usage:
       deckstage [<url-or-html-file>] [options]
@@ -28,19 +38,31 @@ func printUsage() {
       --screen <index>    Place Audience Stage on a specific display (0, 1, ...)
       --allow-menu-hover  Allow macOS menu bar to appear on top-edge mouse hover
       --windowed          Start in a normal resizable window instead of Stage Lock
-      --list-screens      Print available displays and exit
+      --list-screens      Print available displays (with stable display IDs) and exit
       --help, -h          Show this help
 
     Controls while presenting:
       Hover top-right / Cmd+K   Show floating Stage Bar (works even over iframes)
       Cmd+L                     Open Deck Launcher (pick URL, file, screen, mode)
       Cmd+[ / Cmd+]             Previous / Next slide (escapes embedded iframes)
+      l / d / h / i             Laser+fading ink / Pen / Highlighter / Spotlight (in-deck)
+      1..4 / Cmd+Z / x          Ink color (when drawing) / Undo / Clear slide ink
+      b or .                    Toggle black curtain (Logitech clicker compatible)
+      Shift+C                   Copy current slide as 2x PNG
       Cmd+P                     Open / focus Presenter Console
       Cmd+Shift+F               Toggle zero-chrome Stage Lock vs. Windowed
       Cmd+D                     Move Stage to next display
       Cmd+R                     Reload deck
       Cmd+O                     Open current deck in default browser
       Cmd+Q                     Quit DeckStage
+
+    Global live-demo overlay hotkeys (zero macOS permissions required):
+      Ctrl+Option+L             Toggle click-through laser over any live demo
+      Ctrl+Option+D             Toggle draw mode over live demo (Shift=arrow, Opt=box)
+      Ctrl+Option+I             Toggle click-through spotlight over live demo
+      Ctrl+Option+X             Clear live-demo overlay ink
+      Ctrl+Option+B             Toggle native black curtain over live demo
+      Ctrl+Option+Return        Dismiss overlay and return to DeckStage slides
     """
     fputs(text + "\n", stderr)
 }
@@ -79,7 +101,9 @@ func parseArgs() -> LaunchConfig? {
             let f = screen.frame
             let name = screen.localizedName.isEmpty ? "Display \(i + 1)" : screen.localizedName
             let primary = (i == 0) ? " [primary]" : ""
-            print("[\(i)] \(name): \(Int(f.width))x\(Int(f.height)) at (\(Int(f.origin.x)), \(Int(f.origin.y)))\(primary)")
+            let idStr = screen.displayID.map { " id=\($0)" } ?? ""
+            let scale = String(format: "%.0fx", screen.backingScaleFactor)
+            print("[\(i)] \(name): \(Int(f.width))x\(Int(f.height)) @\(scale) at (\(Int(f.origin.x)), \(Int(f.origin.y)))\(idStr)\(primary)")
         }
         return nil
     }
@@ -149,6 +173,593 @@ func parseArgs() -> LaunchConfig? {
     )
 }
 
+// MARK: - Stage Scene & Display Sleep Assertion
+
+indirect enum StageScene: Equatable {
+    case deck
+    case external
+    case curtain(over: StageScene)
+
+    var baseScene: StageScene {
+        switch self {
+        case .curtain(let inner):
+            return inner.baseScene
+        default:
+            return self
+        }
+    }
+
+    var isCurtain: Bool {
+        if case .curtain = self { return true }
+        return false
+    }
+}
+
+@MainActor
+final class DisplayAwake {
+    private var assertionID: IOPMAssertionID = 0
+
+    func enable() {
+        guard assertionID == 0 else { return }
+        let res = IOPMAssertionCreateWithName(
+            kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
+            IOPMAssertionLevel(kIOPMAssertionLevelOn),
+            "Presenting with DeckStage" as CFString,
+            &assertionID
+        )
+        if res != kIOReturnSuccess {
+            fputs("deckstage: warning: could not acquire display sleep assertion (status \(res))\n", stderr)
+            assertionID = 0
+        }
+    }
+
+    func disable() {
+        guard assertionID != 0 else { return }
+        IOPMAssertionRelease(assertionID)
+        assertionID = 0
+    }
+}
+
+// MARK: - Zero-Permission Carbon Global Hotkeys
+
+@MainActor
+final class HotKeyManager {
+    private var eventHandler: EventHandlerRef?
+    private var refs: [EventHotKeyRef?] = []
+    private static var handlers: [UInt32: () -> Void] = [:]
+    private(set) var conflicts: [String] = []
+
+    init() {
+        var spec = EventTypeSpec(
+            eventClass: OSType(kEventClassKeyboard),
+            eventKind: UInt32(kEventHotKeyPressed)
+        )
+        InstallEventHandler(
+            GetApplicationEventTarget(),
+            { _, event, _ -> OSStatus in
+                var hkID = EventHotKeyID()
+                let status = GetEventParameter(
+                    event,
+                    EventParamName(kEventParamDirectObject),
+                    EventParamType(typeEventHotKeyID),
+                    nil,
+                    MemoryLayout<EventHotKeyID>.size,
+                    nil,
+                    &hkID
+                )
+                guard status == noErr else { return status }
+                MainActor.assumeIsolated {
+                    HotKeyManager.handlers[hkID.id]?()
+                }
+                return noErr
+            },
+            1,
+            &spec,
+            nil,
+            &eventHandler
+        )
+    }
+
+    @discardableResult
+    func register(label: String, keyCode: Int, modifiers: Int, action: @escaping () -> Void) -> Bool {
+        let id = UInt32(refs.count + 1)
+        var ref: EventHotKeyRef?
+        let hkID = EventHotKeyID(signature: 0x44535447, id: id) // 'DSTG'
+        let status = RegisterEventHotKey(
+            UInt32(keyCode),
+            UInt32(modifiers),
+            hkID,
+            GetApplicationEventTarget(),
+            0,
+            &ref
+        )
+        refs.append(ref)
+        if status == noErr {
+            HotKeyManager.handlers[id] = action
+            return true
+        }
+        conflicts.append(label)
+        fputs("deckstage: warning: could not register global hotkey \(label) (OSStatus \(status))\n", stderr)
+        return false
+    }
+
+    func unregisterAll() {
+        for ref in refs {
+            if let ref { UnregisterEventHotKey(ref) }
+        }
+        refs.removeAll()
+        HotKeyManager.handlers.removeAll()
+        if let handler = eventHandler {
+            RemoveEventHandler(handler)
+            eventHandler = nil
+        }
+    }
+}
+
+// MARK: - Zero-Permission Live-Demo Overlay Panel & Native CoreGraphics Renderer
+
+enum OverlayTool: Equatable {
+    case off
+    case laser
+    case draw
+    case spotlight
+}
+
+enum OverlayShapeKind: Equatable {
+    case freehand
+    case arrow
+    case rect
+}
+
+struct OverlayStroke {
+    let kind: OverlayShapeKind
+    var points: [(point: CGPoint, time: CFTimeInterval)]
+    let color: NSColor
+    let lineWidth: CGFloat
+}
+
+@MainActor
+final class OverlayPanel: NSPanel {
+    init(screen: NSScreen) {
+        super.init(
+            contentRect: screen.frame,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        hidesOnDeactivate = false
+        level = .screenSaver
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        ignoresMouseEvents = true
+        becomesKeyOnlyIfNeeded = true
+        setFrame(screen.frame, display: false)
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+@MainActor
+final class OverlayCanvasView: NSView {
+    var tool: OverlayTool = .off
+    var curtainActive: Bool = false
+    var cursorInPanel: CGPoint?
+    var laserTail: [(point: CGPoint, time: CFTimeInterval)] = []
+    var strokes: [OverlayStroke] = []
+    private var activeStroke: OverlayStroke?
+
+    // Longhand crimson (--alert tuned for dark & light live demos) and mineral paper halo ring.
+    private let alertColor = NSColor(srgbRed: 0.85, green: 0.21, blue: 0.18, alpha: 1.0)
+    private let paperRingColor = NSColor(srgbRed: 0.957, green: 0.976, blue: 0.965, alpha: 1.0)
+
+    override var isOpaque: Bool { false }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if tool == .draw && !curtainActive {
+            addCursorRect(bounds, cursor: .crosshair)
+        }
+    }
+
+    func clearStrokes() {
+        strokes.removeAll()
+        activeStroke = nil
+        needsDisplay = true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard tool == .draw && !curtainActive else { return }
+        let pt = convert(event.locationInWindow, from: nil)
+        let mods = event.modifierFlags
+        let kind: OverlayShapeKind
+        if mods.contains(.shift) {
+            kind = .arrow
+        } else if mods.contains(.option) {
+            kind = .rect
+        } else {
+            kind = .freehand
+        }
+        let baseWidth = max(3.5, bounds.height * 0.0055)
+        activeStroke = OverlayStroke(
+            kind: kind,
+            points: [(pt, CACurrentMediaTime())],
+            color: alertColor,
+            lineWidth: baseWidth
+        )
+        needsDisplay = true
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard var stroke = activeStroke else { return }
+        let pt = convert(event.locationInWindow, from: nil)
+        let now = CACurrentMediaTime()
+        if stroke.kind == .freehand {
+            if let last = stroke.points.last, hypot(pt.x - last.point.x, pt.y - last.point.y) < 1.5 {
+                return
+            }
+            stroke.points.append((pt, now))
+        } else {
+            if stroke.points.count <= 1 {
+                stroke.points.append((pt, now))
+            } else {
+                stroke.points[1] = (pt, now)
+            }
+        }
+        activeStroke = stroke
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard var stroke = activeStroke else { return }
+        let pt = convert(event.locationInWindow, from: nil)
+        let now = CACurrentMediaTime()
+        if stroke.kind == .freehand {
+            stroke.points.append((pt, now))
+        } else if stroke.points.count <= 1 {
+            stroke.points.append((pt, now))
+        } else {
+            stroke.points[1] = (pt, now)
+        }
+        strokes.append(stroke)
+        activeStroke = nil
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.clear(bounds)
+
+        if curtainActive {
+            ctx.setFillColor(NSColor.black.cgColor)
+            ctx.fill(bounds)
+            return
+        }
+
+        if tool == .spotlight {
+            drawSpotlight(in: ctx)
+        }
+
+        for stroke in strokes {
+            drawStroke(stroke, in: ctx)
+        }
+        if let active = activeStroke {
+            drawStroke(active, in: ctx)
+        }
+
+        if tool == .laser || !laserTail.isEmpty {
+            drawLaser(in: ctx)
+        }
+    }
+
+    private func drawSpotlight(in ctx: CGContext) {
+        let path = CGMutablePath()
+        path.addRect(bounds)
+        if let center = cursorInPanel {
+            let radius = max(72, bounds.height * 0.14)
+            let holeRect = CGRect(
+                x: center.x - radius,
+                y: center.y - radius,
+                width: radius * 2,
+                height: radius * 2
+            )
+            path.addEllipse(in: holeRect)
+        }
+        ctx.saveGState()
+        ctx.addPath(path)
+        ctx.setFillColor(NSColor(srgbRed: 0.03, green: 0.047, blue: 0.039, alpha: 0.70).cgColor)
+        ctx.fillPath(using: .evenOdd)
+        if let center = cursorInPanel {
+            let radius = max(72, bounds.height * 0.14)
+            let holeRect = CGRect(
+                x: center.x - radius,
+                y: center.y - radius,
+                width: radius * 2,
+                height: radius * 2
+            )
+            ctx.setStrokeColor(paperRingColor.withAlphaComponent(0.32).cgColor)
+            ctx.setLineWidth(1.5)
+            ctx.strokeEllipse(in: holeRect)
+        }
+        ctx.restoreGState()
+    }
+
+    private func drawLaser(in ctx: CGContext) {
+        let now = CACurrentMediaTime()
+        let tailWindow: CFTimeInterval = 0.30
+        let coreR = max(5.0, bounds.height * 0.0075)
+
+        if laserTail.count > 1 {
+            ctx.saveGState()
+            ctx.setLineCap(.round)
+            ctx.setLineJoin(.round)
+            ctx.setShadow(offset: .zero, blur: coreR * 1.4, color: alertColor.withAlphaComponent(0.75).cgColor)
+            for i in 1..<laserTail.count {
+                let p0 = laserTail[i - 1]
+                let p1 = laserTail[i]
+                let age = now - p1.time
+                let frac = CGFloat(max(0, 1 - age / tailWindow))
+                if frac <= 0 { continue }
+                ctx.setStrokeColor(alertColor.withAlphaComponent(frac * frac * 0.65).cgColor)
+                ctx.setLineWidth(max(1.5, coreR * 1.15 * frac))
+                ctx.beginPath()
+                ctx.move(to: p0.point)
+                ctx.addLine(to: p1.point)
+                ctx.strokePath()
+            }
+            ctx.restoreGState()
+        }
+
+        guard tool == .laser, let center = cursorInPanel else { return }
+
+        ctx.saveGState()
+        let glowR = coreR * 2.5
+        if let gradient = CGGradient(
+            colorsSpace: CGColorSpaceCreateDeviceRGB(),
+            colors: [
+                alertColor.withAlphaComponent(0.42).cgColor,
+                alertColor.withAlphaComponent(0.0).cgColor,
+            ] as CFArray,
+            locations: [0.25, 1.0]
+        ) {
+            ctx.drawRadialGradient(
+                gradient,
+                startCenter: center,
+                startRadius: coreR * 0.5,
+                endCenter: center,
+                endRadius: glowR,
+                options: []
+            )
+        }
+
+        let dotRect = CGRect(x: center.x - coreR, y: center.y - coreR, width: coreR * 2, height: coreR * 2)
+        ctx.setFillColor(alertColor.cgColor)
+        ctx.fillEllipse(in: dotRect)
+        ctx.setStrokeColor(paperRingColor.cgColor)
+        ctx.setLineWidth(max(2.0, bounds.height * 0.0022))
+        ctx.strokeEllipse(in: dotRect)
+        ctx.restoreGState()
+    }
+
+    private func drawStroke(_ stroke: OverlayStroke, in ctx: CGContext) {
+        guard !stroke.points.isEmpty else { return }
+        ctx.saveGState()
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+        ctx.setStrokeColor(stroke.color.withAlphaComponent(0.95).cgColor)
+        ctx.setFillColor(stroke.color.withAlphaComponent(0.95).cgColor)
+        ctx.setShadow(offset: .zero, blur: stroke.lineWidth * 1.6, color: stroke.color.withAlphaComponent(0.42).cgColor)
+
+        switch stroke.kind {
+        case .arrow:
+            guard let first = stroke.points.first?.point, let last = stroke.points.last?.point else { break }
+            let dx = last.x - first.x
+            let dy = last.y - first.y
+            let dist = hypot(dx, dy)
+            if dist < 2 { break }
+            let angle = atan2(dy, dx)
+            let headLen = max(stroke.lineWidth * 3.2, min(stroke.lineWidth * 5.2, dist * 0.34))
+            let headAngle: CGFloat = 0.46
+            let shaftEnd = CGPoint(
+                x: last.x - cos(angle) * headLen * 0.45,
+                y: last.y - sin(angle) * headLen * 0.45
+            )
+            ctx.setLineWidth(stroke.lineWidth)
+            ctx.beginPath()
+            ctx.move(to: first)
+            ctx.addLine(to: shaftEnd)
+            ctx.strokePath()
+
+            ctx.beginPath()
+            ctx.move(to: last)
+            ctx.addLine(to: CGPoint(x: last.x - headLen * cos(angle - headAngle), y: last.y - headLen * sin(angle - headAngle)))
+            ctx.addLine(to: CGPoint(x: last.x - headLen * cos(angle + headAngle), y: last.y - headLen * sin(angle + headAngle)))
+            ctx.closePath()
+            ctx.fillPath()
+
+        case .rect:
+            guard let first = stroke.points.first?.point, let last = stroke.points.last?.point else { break }
+            let rect = CGRect(
+                x: min(first.x, last.x),
+                y: min(first.y, last.y),
+                width: abs(last.x - first.x),
+                height: abs(last.y - first.y)
+            )
+            if rect.width < 2 && rect.height < 2 { break }
+            let r = min(16, max(4, min(rect.width, rect.height) * 0.14))
+            let path = CGPath(roundedRect: rect, cornerWidth: r, cornerHeight: r, transform: nil)
+            ctx.setLineWidth(stroke.lineWidth)
+            ctx.addPath(path)
+            ctx.strokePath()
+
+        case .freehand:
+            if stroke.points.count == 1 {
+                let p = stroke.points[0].point
+                let r = stroke.lineWidth * 0.55
+                ctx.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
+                break
+            }
+            for i in 1..<stroke.points.count {
+                let prev = stroke.points[i - 1]
+                let curr = stroke.points[i]
+                let dist = hypot(curr.point.x - prev.point.x, curr.point.y - prev.point.y)
+                let dt = max(0.004, curr.time - prev.time)
+                let speed = dist / CGFloat(dt)
+                let speedFactor = max(0.62, min(1.22, 1.18 - speed / 2200.0))
+                let taperStart = min(1.0, CGFloat(i) / 3.0)
+                let taperEnd = min(1.0, CGFloat(stroke.points.count - i) / 3.0)
+                let taper = max(0.45, min(taperStart, taperEnd))
+                ctx.setLineWidth(stroke.lineWidth * speedFactor * taper)
+
+                let mid = CGPoint(x: (prev.point.x + curr.point.x) * 0.5, y: (prev.point.y + curr.point.y) * 0.5)
+                let segStart: CGPoint = i == 1
+                    ? prev.point
+                    : CGPoint(
+                        x: (stroke.points[i - 2].point.x + prev.point.x) * 0.5,
+                        y: (stroke.points[i - 2].point.y + prev.point.y) * 0.5
+                    )
+                ctx.beginPath()
+                ctx.move(to: segStart)
+                ctx.addQuadCurve(to: mid, control: prev.point)
+                if i == stroke.points.count - 1 {
+                    ctx.addLine(to: curr.point)
+                }
+                ctx.strokePath()
+            }
+        }
+        ctx.restoreGState()
+    }
+}
+
+@MainActor
+final class OverlayController: NSObject {
+    private var panel: OverlayPanel?
+    private var canvas: OverlayCanvasView?
+    private var displayLink: CADisplayLink?
+    private(set) var tool: OverlayTool = .off
+    private(set) var curtainActive: Bool = false
+
+    private func ensurePanel(on screen: NSScreen) -> (OverlayPanel, OverlayCanvasView) {
+        if let panel, let canvas {
+            panel.setFrame(screen.frame, display: false)
+            canvas.frame = NSRect(origin: .zero, size: screen.frame.size)
+            return (panel, canvas)
+        }
+        let p = OverlayPanel(screen: screen)
+        let v = OverlayCanvasView(frame: NSRect(origin: .zero, size: screen.frame.size))
+        v.autoresizingMask = [.width, .height]
+        p.contentView = v
+        panel = p
+        canvas = v
+        return (p, v)
+    }
+
+    func updateScreen(_ screen: NSScreen) {
+        guard let panel, let canvas else { return }
+        panel.setFrame(screen.frame, display: false)
+        canvas.frame = NSRect(origin: .zero, size: screen.frame.size)
+        canvas.needsDisplay = true
+    }
+
+    func toggle(tool target: OverlayTool, on screen: NSScreen) {
+        tool = (tool == target) ? .off : target
+        syncOverlayState(on: screen)
+    }
+
+    func toggleCurtain(on screen: NSScreen) {
+        curtainActive.toggle()
+        syncOverlayState(on: screen)
+    }
+
+    func clearInk() {
+        canvas?.clearStrokes()
+        if !curtainActive && tool == .off {
+            teardownOrderOut()
+        }
+    }
+
+    func dismissAll() {
+        tool = .off
+        curtainActive = false
+        canvas?.clearStrokes()
+        canvas?.laserTail.removeAll()
+        canvas?.cursorInPanel = nil
+        teardownOrderOut()
+    }
+
+    private func teardownOrderOut() {
+        displayLink?.invalidate()
+        displayLink = nil
+        panel?.ignoresMouseEvents = true
+        panel?.orderOut(nil)
+    }
+
+    private func syncOverlayState(on screen: NSScreen) {
+        let shouldShow = curtainActive || tool != .off || (canvas?.strokes.isEmpty == false)
+        guard shouldShow else {
+            teardownOrderOut()
+            return
+        }
+
+        let (p, v) = ensurePanel(on: screen)
+        v.tool = tool
+        v.curtainActive = curtainActive
+        if tool != .laser {
+            v.laserTail.removeAll()
+        }
+        p.ignoresMouseEvents = !(tool == .draw && !curtainActive)
+        p.invalidateCursorRects(for: v)
+        p.orderFrontRegardless()
+        v.needsDisplay = true
+
+        let needsTicker = !curtainActive && (tool == .laser || tool == .spotlight)
+        if needsTicker {
+            if displayLink == nil {
+                let link = v.displayLink(target: self, selector: #selector(onTick))
+                link.add(to: .main, forMode: .common)
+                displayLink = link
+            }
+            onTick()
+        } else {
+            displayLink?.invalidate()
+            displayLink = nil
+        }
+    }
+
+    @objc private func onTick() {
+        guard let panel, let canvas else { return }
+        let now = CACurrentMediaTime()
+        let mouse = NSEvent.mouseLocation
+        let frame = panel.frame
+        let inside = NSMouseInRect(mouse, frame, false)
+
+        if inside {
+            let local = CGPoint(x: mouse.x - frame.minX, y: mouse.y - frame.minY)
+            canvas.cursorInPanel = local
+            if tool == .laser {
+                if let last = canvas.laserTail.last {
+                    if hypot(local.x - last.point.x, local.y - last.point.y) >= 1.0 {
+                        canvas.laserTail.append((local, now))
+                    }
+                } else {
+                    canvas.laserTail.append((local, now))
+                }
+            }
+        } else {
+            canvas.cursorInPanel = nil
+        }
+
+        canvas.laserTail.removeAll { now - $0.time > 0.30 }
+        canvas.needsDisplay = true
+    }
+}
+
 // MARK: - Borderless Keynote-Grade Stage Window & Non-Activating HUD Panel
 
 final class StageWindow: NSWindow {
@@ -196,6 +807,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     private var audienceWebView: WKWebView?
     private var presenterWindow: NSWindow?
     private var presenterWebView: WKWebView?
+
     private var launcherWindow: NSWindow?
     private var launcherURLField: NSTextField?
     private var launcherScreenPopup: NSPopUpButton?
@@ -212,8 +824,15 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     private var mouseMonitor: Any?
 
     private var stageModeActive: Bool
-    private var activeScreenIndex: Int = 0
+    private var scene: StageScene = .deck
+    private var targetAudienceDisplayID: CGDirectDisplayID?
+    private var preferredAudienceDisplayID: CGDirectDisplayID?
+    private var audienceWaitingForDisplay = false
+
     private let sharedDataStore = WKWebsiteDataStore.default()
+    private let displayAwake = DisplayAwake()
+    private let hotKeys = HotKeyManager()
+    private let overlay = OverlayController()
 
     init(config: LaunchConfig) {
         self.config = config
@@ -222,8 +841,18 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        displayAwake.enable()
         setupMenus()
         installMouseMonitor()
+        registerGlobalOverlayHotKeys()
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleScreenParametersDidChange),
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil
+        )
+
         if config.targetURL != nil {
             launchCurrentConfig()
         } else {
@@ -252,15 +881,66 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         applyPresentationState(appIsActive: false)
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        overlay.dismissAll()
+        hotKeys.unregisterAll()
+        displayAwake.disable()
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         true
+    }
+
+    // MARK: - Global Live-Demo Overlay Hotkeys (Zero Permissions)
+
+    private func registerGlobalOverlayHotKeys() {
+        let mods = controlKey | optionKey
+        hotKeys.register(label: "Ctrl+Option+L", keyCode: kVK_ANSI_L, modifiers: mods) { [weak self] in
+            guard let self else { return }
+            self.overlay.toggle(tool: .laser, on: self.resolvedAudienceScreen())
+        }
+        hotKeys.register(label: "Ctrl+Option+D", keyCode: kVK_ANSI_D, modifiers: mods) { [weak self] in
+            guard let self else { return }
+            self.overlay.toggle(tool: .draw, on: self.resolvedAudienceScreen())
+        }
+        hotKeys.register(label: "Ctrl+Option+I", keyCode: kVK_ANSI_I, modifiers: mods) { [weak self] in
+            guard let self else { return }
+            self.overlay.toggle(tool: .spotlight, on: self.resolvedAudienceScreen())
+        }
+        hotKeys.register(label: "Ctrl+Option+X", keyCode: kVK_ANSI_X, modifiers: mods) { [weak self] in
+            self?.overlay.clearInk()
+        }
+        hotKeys.register(label: "Ctrl+Option+B", keyCode: kVK_ANSI_B, modifiers: mods) { [weak self] in
+            guard let self else { return }
+            self.overlay.toggleCurtain(on: self.resolvedAudienceScreen())
+            if self.overlay.curtainActive {
+                if !self.scene.isCurtain { self.scene = .curtain(over: self.scene) }
+            } else if case .curtain(let inner) = self.scene {
+                self.scene = inner
+            }
+        }
+        hotKeys.register(label: "Ctrl+Option+Return", keyCode: kVK_Return, modifiers: mods) { [weak self] in
+            self?.returnToSlides()
+        }
+    }
+
+    private func pushNativeStatusToPresenter() {
+        guard !hotKeys.conflicts.isEmpty,
+              let presenterWebView,
+              let data = try? JSONSerialization.data(withJSONObject: [
+                "type": "nativeStatus",
+                "hotkeyConflicts": hotKeys.conflicts,
+              ]),
+              let json = String(data: data, encoding: .utf8)
+        else { return }
+        presenterWebView.evaluateJavaScript("window.__deckSyncReceive && window.__deckSyncReceive(\(json));", completionHandler: nil)
     }
 
     // MARK: - GUI Launcher Window
 
     @objc private func showLauncher() {
         setHudVisible(false, pinned: false)
-        // Release Stage Lock so the Launcher window is comfortable and visible
+        overlay.dismissAll()
         NSApp.presentationOptions = []
         audienceWindow?.level = .normal
 
@@ -299,7 +979,6 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
             root.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -20),
         ])
 
-        // Heading
         let titleLabel = NSTextField(labelWithString: "DeckStage")
         titleLabel.font = NSFont.systemFont(ofSize: 22, weight: .semibold)
         let subLabel = NSTextField(labelWithString: "Open any HTML slide deck in Keynote-grade fullscreen with zero OS chrome.")
@@ -309,7 +988,6 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         root.addArrangedSubview(subLabel)
         root.setCustomSpacing(4, after: titleLabel)
 
-        // URL / File row
         let urlLabel = NSTextField(labelWithString: "Deck URL or local HTML file")
         urlLabel.font = NSFont.systemFont(ofSize: 12, weight: .medium)
         root.addArrangedSubview(urlLabel)
@@ -334,7 +1012,6 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         urlRow.widthAnchor.constraint(equalTo: root.widthAnchor).isActive = true
         launcherURLField = field
 
-        // Error label (hidden unless needed)
         let errLabel = NSTextField(labelWithString: "")
         errLabel.font = NSFont.systemFont(ofSize: 11.5)
         errLabel.textColor = .systemRed
@@ -342,7 +1019,6 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         root.addArrangedSubview(errLabel)
         launcherErrorLabel = errLabel
 
-        // Options row: Display picker + Checkboxes
         let optRow = NSStackView()
         optRow.orientation = .horizontal
         optRow.alignment = .centerY
@@ -367,7 +1043,6 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         launcherPresenterCheck = presenterCheck
         launcherWindowedCheck = windowedCheck
 
-        // Recent decks section
         let recentLbl = NSTextField(labelWithString: "Quick open & recent decks")
         recentLbl.font = NSFont.systemFont(ofSize: 12, weight: .medium)
         recentLbl.textColor = .secondaryLabelColor
@@ -383,7 +1058,6 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         recentStack.widthAnchor.constraint(equalTo: root.widthAnchor).isActive = true
         launcherRecentStack = recentStack
 
-        // Bottom hint + Present button
         let sep = NSBox()
         sep.boxType = .separator
         sep.translatesAutoresizingMaskIntoConstraints = false
@@ -395,7 +1069,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         footer.alignment = .centerY
         footer.distribution = .fill
         footer.translatesAutoresizingMaskIntoConstraints = false
-        let hint = NSTextField(labelWithString: "On stage: hover top-right (or Cmd+K) for controls · Cmd+[/] escapes iframes")
+        let hint = NSTextField(labelWithString: "Hover top-right (Cmd+K) for Stage Bar, Ctrl+Opt+L/D/I/B for live-demo overlay")
         hint.font = NSFont.systemFont(ofSize: 11)
         hint.textColor = .secondaryLabelColor
         let spacer = NSView()
@@ -512,7 +1186,11 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         if let url = config.targetURL {
             RecentDecks.record(url.isFileURL ? url.path : url.absoluteString)
         }
-        activeScreenIndex = resolveAudienceScreenIndex()
+        scene = .deck
+        audienceWaitingForDisplay = false
+        let initialScreen = resolveInitialAudienceScreen()
+        targetAudienceDisplayID = initialScreen.displayID
+        preferredAudienceDisplayID = initialScreen.displayID
 
         if let existingWin = audienceWindow, let existingWV = audienceWebView {
             loadDeck(into: existingWV, isPresenter: false)
@@ -531,55 +1209,154 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         }
 
         ensureHudPanel()
+        overlay.updateScreen(resolvedAudienceScreen())
         NSApp.activate(ignoringOtherApps: true)
         applyPresentationState(appIsActive: true)
     }
 
-    // MARK: - Display Resolution & Presentation Lock
+    // MARK: - Stable Display Resolution, Hot-Plug Recovery & StageScene Presentation Lock
 
-    private func resolveAudienceScreenIndex() -> Int {
+    private func resolveInitialAudienceScreen() -> NSScreen {
         let screens = NSScreen.screens
-        guard !screens.isEmpty else { return 0 }
+        guard !screens.isEmpty else { return NSScreen.main! }
         if let requested = config.screenIndex, requested >= 0, requested < screens.count {
-            return requested
+            return screens[requested]
         }
         if config.presenterMode && screens.count > 1 {
-            return 1
+            return screens[1]
         }
         let mouse = NSEvent.mouseLocation
         if let hit = screens.firstIndex(where: { NSMouseInRect(mouse, $0.frame, false) }) {
-            return hit
+            return screens[hit]
         }
-        return 0
+        return screens[0]
     }
 
-    private func screen(at index: Int) -> NSScreen {
+    private func screen(for displayID: CGDirectDisplayID?) -> NSScreen? {
+        guard let displayID else { return nil }
+        return NSScreen.screens.first(where: { $0.displayID == displayID })
+    }
+
+    private func resolvedAudienceScreen() -> NSScreen {
+        if let match = screen(for: targetAudienceDisplayID) {
+            return match
+        }
+        if let preferred = screen(for: preferredAudienceDisplayID) {
+            targetAudienceDisplayID = preferred.displayID
+            return preferred
+        }
         let screens = NSScreen.screens
-        guard !screens.isEmpty else { return NSScreen.main! }
-        return screens[max(0, min(index, screens.count - 1))]
+        if let presenterID = presenterWindow?.screen?.displayID,
+           let external = screens.first(where: { $0.displayID != presenterID }) {
+            targetAudienceDisplayID = external.displayID
+            return external
+        }
+        return screens.first ?? NSScreen.main!
+    }
+
+    private func isMultiScreenPresenter() -> Bool {
+        guard let presenterWindow, NSScreen.screens.count > 1 else { return false }
+        let audID = resolvedAudienceScreen().displayID
+        let presID = presenterWindow.screen?.displayID
+        if let audID, let presID {
+            return audID != presID
+        }
+        return true
+    }
+
+    @objc private func handleScreenParametersDidChange() {
+        let screens = NSScreen.screens
+        guard !screens.isEmpty else { return }
+
+        if let preferredID = preferredAudienceDisplayID, let returned = screen(for: preferredID) {
+            // Replugged projector returned: restore audience stage automatically.
+            targetAudienceDisplayID = returned.displayID
+            audienceWaitingForDisplay = false
+            audienceWindow?.orderFrontRegardless()
+        } else if screen(for: targetAudienceDisplayID) == nil {
+            // Active audience display disconnected.
+            let presID = presenterWindow?.screen?.displayID ?? screens[0].displayID
+            if let replacement = screens.first(where: { $0.displayID != presID }) {
+                targetAudienceDisplayID = replacement.displayID
+                audienceWaitingForDisplay = false
+                audienceWindow?.orderFrontRegardless()
+            } else if presenterWindow != nil {
+                // Only laptop screen left: keep Presenter Console usable and park Audience safely.
+                audienceWaitingForDisplay = true
+                audienceWindow?.level = .normal
+                audienceWindow?.orderBack(nil)
+                if let pWin = presenterWindow {
+                    let vf = screens[0].visibleFrame
+                    if !vf.intersects(pWin.frame) {
+                        pWin.setFrame(
+                            NSRect(
+                                x: vf.minX + 40,
+                                y: vf.minY + 40,
+                                width: min(1240, vf.width - 80),
+                                height: min(820, vf.height - 80)
+                            ),
+                            display: true
+                        )
+                    }
+                    pWin.makeKeyAndOrderFront(nil)
+                }
+            } else {
+                targetAudienceDisplayID = screens[0].displayID
+                audienceWaitingForDisplay = false
+            }
+        } else if audienceWaitingForDisplay && screens.count > 1 {
+            let presID = presenterWindow?.screen?.displayID ?? screens[0].displayID
+            if let external = screens.first(where: { $0.displayID != presID }) {
+                targetAudienceDisplayID = external.displayID
+                preferredAudienceDisplayID = external.displayID
+                audienceWaitingForDisplay = false
+                audienceWindow?.orderFrontRegardless()
+            }
+        }
+
+        overlay.updateScreen(resolvedAudienceScreen())
+        if launcherWindow?.isVisible == true {
+            refreshLauncherDynamicFields()
+        }
+        applyPresentationState(appIsActive: NSApp.isActive)
+        repositionHudPanel()
     }
 
     private func applyPresentationState(appIsActive: Bool) {
         guard let audienceWindow else { return }
         let launcherOpen = (launcherWindow?.isVisible == true)
-        if !stageModeActive || !appIsActive || launcherOpen {
+
+        if audienceWaitingForDisplay || !stageModeActive || launcherOpen {
             NSApp.presentationOptions = []
             audienceWindow.level = .normal
             return
         }
 
-        let targetScreen = screen(at: activeScreenIndex)
-        audienceWindow.setFrame(targetScreen.frame, display: true)
+        let targetScreen = resolvedAudienceScreen()
+        let multiScreen = isMultiScreenPresenter()
 
-        let multiScreenPresenter = (presenterWindow != nil && NSScreen.screens.count > 1)
-        if multiScreenPresenter {
+        if multiScreen {
+            // Multi-display presenter: keep laptop menu bar normal while keeping Audience Stage locked
+            // above the projector menu bar even when speaker clicks another app (lowers only for .external).
             NSApp.presentationOptions = []
-            audienceWindow.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 1)
+            if scene.baseScene == .external {
+                audienceWindow.level = .normal
+            } else {
+                audienceWindow.setFrame(targetScreen.frame, display: true)
+                audienceWindow.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 1)
+            }
         } else {
-            NSApp.presentationOptions = config.allowMenuHover
-                ? [.autoHideMenuBar, .autoHideDock]
-                : [.hideMenuBar, .hideDock]
-            audienceWindow.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 1)
+            // 1-screen stage: drop cleanly on Cmd+Tab or external demo; lock above menu bar & Dock while active.
+            if !appIsActive || scene.baseScene == .external {
+                NSApp.presentationOptions = []
+                audienceWindow.level = .normal
+            } else {
+                audienceWindow.setFrame(targetScreen.frame, display: true)
+                NSApp.presentationOptions = config.allowMenuHover
+                    ? [.autoHideMenuBar, .autoHideDock]
+                    : [.hideMenuBar, .hideDock]
+                audienceWindow.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 1)
+            }
         }
         repositionHudPanel()
     }
@@ -778,9 +1555,19 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         add("Open Deck Launcher…", key: "l", action: #selector(showLauncher))
         add("Reload Deck", key: "r", action: #selector(reloadDeck))
         add("Replay Current Slide", action: #selector(navReplay))
+        add("Copy Slide as 2x PNG", action: #selector(navCopyPng))
+        menu.addItem(NSMenuItem.separator())
+        add("Laser", action: #selector(toggleStageLaser))
+        add("Draw", action: #selector(toggleStageDraw))
+        add("Spotlight", action: #selector(toggleStageSpotlight))
+        add("Black Curtain", action: #selector(toggleStageCurtain))
+        add("Clear Ink", action: #selector(clearStageInk))
         menu.addItem(NSMenuItem.separator())
         add("Reload Embedded Page", action: #selector(navReloadEmbed))
         add("Open Embedded Page in Browser", action: #selector(navOpenEmbed))
+        menu.addItem(NSMenuItem.separator())
+        add("Yield Stage to External Demo", action: #selector(enterExternalScene))
+        add("Return to Slides", action: #selector(returnToSlides))
         menu.addItem(NSMenuItem.separator())
         add(stageModeActive ? "Switch to Windowed Mode" : "Lock Zero-Chrome Stage", key: "f", mods: [.command, .shift], action: #selector(toggleStageMode))
         add("Move Stage to Next Display", key: "d", action: #selector(moveToNextDisplay), enabled: NSScreen.screens.count > 1)
@@ -842,7 +1629,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     // MARK: - Windows
 
     private func createAudienceWindow() {
-        let targetScreen = screen(at: activeScreenIndex)
+        let targetScreen = resolvedAudienceScreen()
         let frame = stageModeActive
             ? targetScreen.frame
             : NSRect(
@@ -873,7 +1660,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
 
     private func applyWindowChromeForStageMode() {
         guard let win = audienceWindow else { return }
-        let targetScreen = screen(at: activeScreenIndex)
+        let targetScreen = resolvedAudienceScreen()
         if stageModeActive {
             win.styleMask = [.borderless]
             win.hasShadow = false
@@ -906,8 +1693,8 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
             return
         }
         let screens = NSScreen.screens
-        let presenterScreenIndex = (screens.count > 1 && activeScreenIndex != 0) ? 0 : activeScreenIndex
-        let hostScreen = screen(at: presenterScreenIndex)
+        let audID = resolvedAudienceScreen().displayID
+        let hostScreen = screens.first(where: { $0.displayID != audID }) ?? screens.first ?? NSScreen.main!
         let vf = hostScreen.visibleFrame
         let rect = NSRect(
             x: vf.minX + 40,
@@ -927,6 +1714,7 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
             MainActor.assumeIsolated {
                 self?.presenterWindow = nil
                 self?.presenterWebView = nil
+                self?.audienceWaitingForDisplay = false
                 self?.applyPresentationState(appIsActive: NSApp.isActive)
             }
         }
@@ -969,12 +1757,22 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         viewMenu.addItem(NSMenuItem.separator())
         viewMenu.addItem(withTitle: "Previous Slide", action: #selector(navPrevSlide), keyEquivalent: "[")
         viewMenu.addItem(withTitle: "Next Slide", action: #selector(navNextSlide), keyEquivalent: "]")
+        viewMenu.addItem(withTitle: "Copy Slide as 2x PNG", action: #selector(navCopyPng), keyEquivalent: "")
+        viewMenu.addItem(NSMenuItem.separator())
+        viewMenu.addItem(withTitle: "Laser", action: #selector(toggleStageLaser), keyEquivalent: "")
+        viewMenu.addItem(withTitle: "Draw", action: #selector(toggleStageDraw), keyEquivalent: "")
+        viewMenu.addItem(withTitle: "Spotlight", action: #selector(toggleStageSpotlight), keyEquivalent: "")
+        viewMenu.addItem(withTitle: "Black Curtain", action: #selector(toggleStageCurtain), keyEquivalent: "")
+        viewMenu.addItem(withTitle: "Clear Ink", action: #selector(clearStageInk), keyEquivalent: "")
         viewMenu.addItem(NSMenuItem.separator())
         let toggleItem = NSMenuItem(title: "Toggle Zero-Chrome Stage", action: #selector(toggleStageMode), keyEquivalent: "f")
         toggleItem.keyEquivalentModifierMask = [.command, .shift]
         viewMenu.addItem(toggleItem)
         viewMenu.addItem(withTitle: "Open Presenter Console", action: #selector(openOrFocusPresenterWindow), keyEquivalent: "p")
         viewMenu.addItem(withTitle: "Move Stage to Next Display", action: #selector(moveToNextDisplay), keyEquivalent: "d")
+        viewMenu.addItem(NSMenuItem.separator())
+        viewMenu.addItem(withTitle: "Yield Stage to External Demo", action: #selector(enterExternalScene), keyEquivalent: "")
+        viewMenu.addItem(withTitle: "Return to Slides", action: #selector(returnToSlides), keyEquivalent: "")
         viewMenu.addItem(NSMenuItem.separator())
         viewMenu.addItem(withTitle: "Reload Deck", action: #selector(reloadDeck), keyEquivalent: "r")
         viewMenu.addItem(withTitle: "Open in Default Browser", action: #selector(openInBrowser), keyEquivalent: "o")
@@ -985,7 +1783,8 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     }
 
     private func sendDeckCommand(_ cmd: String, fallbackKey: String? = nil) {
-        guard let wv = audienceWebView else { return }
+        let targetWV = (presenterWindow?.isKeyWindow == true ? presenterWebView : audienceWebView) ?? audienceWebView
+        guard let wv = targetWV else { return }
         let fallbackJS: String
         if let key = fallbackKey {
             fallbackJS = "else { document.dispatchEvent(new KeyboardEvent('keydown', { key: '\(key)', bubbles: true })); }"
@@ -998,7 +1797,9 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
           if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
             document.activeElement.blur();
           }
-          if (typeof window.__deckstageNav === 'function') {
+          if (typeof window.__deckstageCommand === 'function') {
+            window.__deckstageCommand('\(cmd)');
+          } else if (typeof window.__deckstageNav === 'function') {
             window.__deckstageNav('\(cmd)');
           } \(fallbackJS)
         })();
@@ -1014,6 +1815,52 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     @objc private func navReplay() { sendDeckCommand("replay", fallbackKey: "r") }
     @objc private func navReloadEmbed() { sendDeckCommand("reloadEmbed") }
     @objc private func navOpenEmbed() { sendDeckCommand("openEmbed") }
+    @objc private func navCopyPng() { sendDeckCommand("copyPng") }
+
+    @objc private func toggleStageLaser() {
+        if scene.baseScene == .external || audienceWebView == nil {
+            overlay.toggle(tool: .laser, on: resolvedAudienceScreen())
+        } else {
+            sendDeckCommand("laser", fallbackKey: "l")
+        }
+    }
+
+    @objc private func toggleStageDraw() {
+        if scene.baseScene == .external || audienceWebView == nil {
+            overlay.toggle(tool: .draw, on: resolvedAudienceScreen())
+        } else {
+            sendDeckCommand("pen", fallbackKey: "d")
+        }
+    }
+
+    @objc private func toggleStageSpotlight() {
+        if scene.baseScene == .external || audienceWebView == nil {
+            overlay.toggle(tool: .spotlight, on: resolvedAudienceScreen())
+        } else {
+            sendDeckCommand("spotlight", fallbackKey: "i")
+        }
+    }
+
+    @objc private func toggleStageCurtain() {
+        if scene.baseScene == .external || audienceWebView == nil {
+            overlay.toggleCurtain(on: resolvedAudienceScreen())
+            if overlay.curtainActive {
+                if !scene.isCurtain { scene = .curtain(over: scene) }
+            } else if case .curtain(let inner) = scene {
+                scene = inner
+            }
+        } else {
+            sendDeckCommand("curtain", fallbackKey: "b")
+        }
+    }
+
+    @objc private func clearStageInk() {
+        if scene.baseScene == .external || audienceWebView == nil {
+            overlay.clearInk()
+        } else {
+            sendDeckCommand("clearInk", fallbackKey: "x")
+        }
+    }
 
     @objc private func toggleStageMode() {
         guard let win = audienceWindow else { return }
@@ -1024,10 +1871,37 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     }
 
     @objc private func moveToNextDisplay() {
-        let count = NSScreen.screens.count
-        guard count > 1 else { return }
-        activeScreenIndex = (activeScreenIndex + 1) % count
+        let screens = NSScreen.screens
+        guard screens.count > 1 else { return }
+        let currentID = resolvedAudienceScreen().displayID
+        let idx = screens.firstIndex(where: { $0.displayID == currentID }) ?? 0
+        let next = screens[(idx + 1) % screens.count]
+        targetAudienceDisplayID = next.displayID
+        preferredAudienceDisplayID = next.displayID
+        audienceWaitingForDisplay = false
+        overlay.updateScreen(next)
         applyPresentationState(appIsActive: NSApp.isActive)
+    }
+
+    @objc private func enterExternalScene() {
+        scene = scene.isCurtain ? .curtain(over: .external) : .external
+        setHudVisible(false, pinned: false)
+        applyPresentationState(appIsActive: NSApp.isActive)
+    }
+
+    @objc private func returnToSlides() {
+        overlay.dismissAll()
+        scene = .deck
+        NSApp.activate(ignoringOtherApps: true)
+        if !audienceWaitingForDisplay {
+            audienceWindow?.orderFrontRegardless()
+        }
+        if let presenterWindow {
+            presenterWindow.makeKeyAndOrderFront(nil)
+        } else {
+            audienceWindow?.makeKeyAndOrderFront(nil)
+        }
+        applyPresentationState(appIsActive: true)
     }
 
     @objc private func reloadDeck() {
@@ -1043,9 +1917,35 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
 
     // MARK: - Native Cross-Window Sync Bridge (works for both https:// and file://)
 
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if webView === presenterWebView {
+            pushNativeStatusToPresenter()
+        }
+    }
+
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == "deckSync",
-              JSONSerialization.isValidJSONObject(message.body),
+        guard message.name == "deckSync" else { return }
+
+        if let dict = message.body as? [String: Any], let type = dict["type"] as? String {
+            if type == "focusAudience" {
+                scene = .deck
+                if !audienceWaitingForDisplay {
+                    audienceWindow?.orderFrontRegardless()
+                }
+                applyPresentationState(appIsActive: NSApp.isActive)
+                return
+            }
+            if type == "curtain", let on = dict["on"] as? Bool {
+                if on {
+                    if !scene.isCurtain { scene = .curtain(over: scene) }
+                } else if case .curtain(let inner) = scene {
+                    scene = inner
+                }
+                applyPresentationState(appIsActive: NSApp.isActive)
+            }
+        }
+
+        guard JSONSerialization.isValidJSONObject(message.body),
               let data = try? JSONSerialization.data(withJSONObject: message.body),
               let json = String(data: data, encoding: .utf8)
         else { return }
@@ -1087,8 +1987,6 @@ final class DeckStageApp: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void
     ) {
-        // Only hand off main-frame external link clicks to the default browser;
-        // links inside embedded <iframe> slides (e.g. fleacircus.dev) stay inside the frame.
         if navigationAction.targetFrame?.isMainFrame == true,
            navigationAction.navigationType == .linkActivated,
            let url = navigationAction.request.url,
