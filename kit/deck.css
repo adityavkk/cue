@@ -1408,9 +1408,186 @@ kbd {
 .is-tool-pen:not(.is-presenter) .deck,
 .is-tool-highlighter .pr-capture,
 .is-tool-highlighter:not(.is-presenter) .deck,
+.is-tool-arrow .pr-capture,
+.is-tool-arrow:not(.is-presenter) .deck,
+.is-tool-rect .pr-capture,
+.is-tool-rect:not(.is-presenter) .deck,
+.is-tool-ellipse .pr-capture,
+.is-tool-ellipse:not(.is-presenter) .deck,
 .is-tool-spotlight .pr-capture,
 .is-tool-spotlight:not(.is-presenter) .deck {
   cursor: crosshair;
+}
+
+.is-tool-eraser .pr-capture,
+.is-tool-eraser:not(.is-presenter) .deck {
+  cursor: none;
+}
+
+/* Subtle floating Draw & Annotation sidebar (auto-appears when a tool is active) */
+.draw-dock {
+  position: fixed;
+  left: 14px;
+  top: 50%;
+  z-index: 72;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 5px;
+  border-radius: 14px;
+  border: 1px solid rgba(16, 26, 21, 0.12);
+  background: rgba(244, 249, 246, 0.88);
+  color: var(--ink-2);
+  box-shadow: 0 8px 26px rgba(14, 22, 18, 0.11), 0 1px 3px rgba(14, 22, 18, 0.06);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
+  transform: translate3d(-12px, -50%, 0);
+  opacity: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity 160ms var(--ease), transform 190ms var(--ease);
+}
+
+:root[data-theme='dark'] .draw-dock {
+  border-color: rgba(244, 249, 246, 0.14);
+  background: rgba(15, 22, 19, 0.88);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.44), 0 1px 2px rgba(0, 0, 0, 0.24);
+}
+
+.draw-dock.is-open {
+  opacity: 0.96;
+  transform: translate3d(0, -50%, 0);
+  pointer-events: auto;
+}
+
+.draw-dock.is-open.is-drawing {
+  opacity: 0.22;
+  pointer-events: none;
+}
+
+.is-presenter .draw-dock {
+  display: none !important;
+}
+
+.dd-btn {
+  position: relative;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease), color 120ms var(--ease), opacity 120ms var(--ease);
+}
+
+.dd-btn svg {
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+
+.dd-btn:hover,
+.dd-btn:focus-visible {
+  background: rgba(16, 26, 21, 0.08);
+  color: var(--ink);
+  outline: none;
+}
+
+:root[data-theme='dark'] .dd-btn:hover,
+:root[data-theme='dark'] .dd-btn:focus-visible {
+  background: rgba(244, 249, 246, 0.11);
+}
+
+.dd-btn[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.dd-btn.is-laser[aria-pressed='true'] {
+  background: var(--alert);
+  color: #fff;
+}
+
+.dd-btn.is-danger:hover,
+.dd-btn.is-danger:focus-visible {
+  color: var(--alert);
+  background: rgba(181, 36, 30, 0.11);
+}
+
+.dd-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+  pointer-events: none;
+}
+
+.dd-btn[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translate3d(-4px, -50%, 0);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(15, 22, 19, 0.92);
+  color: #f4f9f6;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms var(--ease), transform 120ms var(--ease);
+}
+
+.dd-btn[data-tip]:hover::after,
+.dd-btn[data-tip]:focus-visible::after {
+  opacity: 1;
+  transform: translate3d(0, -50%, 0);
+}
+
+.dd-sep {
+  width: 20px;
+  height: 1px;
+  margin: 3px 0;
+  background: var(--rule);
+  opacity: 0.75;
+}
+
+.dd-colors {
+  display: grid;
+  grid-template-columns: repeat(2, 13px);
+  gap: 6px;
+  padding: 4px 1px;
+}
+
+.dd-swatch {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  padding: 0;
+  border-radius: 50%;
+  border: 0;
+  background: var(--swatch-color);
+  cursor: pointer;
+  transition: transform 120ms var(--ease), box-shadow 120ms var(--ease);
+}
+
+.dd-swatch:hover {
+  transform: scale(1.14);
+}
+
+.dd-swatch[aria-pressed='true'] {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 2.6px var(--ink);
 }
 
 .is-tool-active:not(.is-presenter) .deck {
@@ -1849,6 +2026,7 @@ a.cite-link:focus-visible {
   .stage-ink,
   .stage-curtain,
   .stage-toast,
+  .draw-dock,
   .pr-capture,
   .pr-curtain-veil,
   .pr-toolstrip,

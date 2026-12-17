@@ -321,13 +321,34 @@ enum OverlayTool: Equatable {
     case off
     case laser
     case draw
+    case highlighter
+    case eraser
+    case arrow
+    case rect
+    case ellipse
     case spotlight
+
+    var capturesMouse: Bool {
+        switch self {
+        case .draw, .highlighter, .eraser, .arrow, .rect, .ellipse: return true
+        case .off, .laser, .spotlight: return false
+        }
+    }
+
+    var isInkTool: Bool {
+        switch self {
+        case .laser, .draw, .highlighter, .arrow, .rect, .ellipse: return true
+        case .off, .eraser, .spotlight: return false
+        }
+    }
 }
 
 enum OverlayShapeKind: Equatable {
     case freehand
+    case highlighter
     case arrow
     case rect
+    case ellipse
 }
 
 struct OverlayStroke {
@@ -335,6 +356,11 @@ struct OverlayStroke {
     var points: [(point: CGPoint, time: CFTimeInterval)]
     let color: NSColor
     let lineWidth: CGFloat
+}
+
+enum OverlayUndoOp {
+    case add
+    case remove([OverlayStroke])
 }
 
 @MainActor
@@ -368,10 +394,15 @@ final class OverlayCanvasView: NSView {
     var cursorInPanel: CGPoint?
     var laserTail: [(point: CGPoint, time: CFTimeInterval)] = []
     var strokes: [OverlayStroke] = []
+    private var undoStack: [OverlayUndoOp] = []
     private var activeStroke: OverlayStroke?
+    private var isErasing: Bool = false
+    private var activeEraseBatch: [OverlayStroke] = []
+    var onInteractionChange: ((Bool) -> Void)?
+    var onStrokesChange: (() -> Void)?
 
     // Longhand ink palette slots (1: crimson, 2: fjord steel, 3: ochre, 4: iron-pine/stone)
-    private let palette: [NSColor] = [
+    let palette: [NSColor] = [
         NSColor(srgbRed: 0.85, green: 0.21, blue: 0.18, alpha: 1.0),
         NSColor(srgbRed: 0.20, green: 0.56, blue: 0.74, alpha: 1.0),
         NSColor(srgbRed: 0.82, green: 0.56, blue: 0.18, alpha: 1.0),
@@ -382,6 +413,10 @@ final class OverlayCanvasView: NSView {
     private var activeInkColor: NSColor { palette[max(0, min(palette.count - 1, colorSlot - 1))] }
     private let paperRingColor = NSColor(srgbRed: 0.957, green: 0.976, blue: 0.965, alpha: 1.0)
 
+    var canUndo: Bool {
+        !undoStack.isEmpty || !strokes.isEmpty
+    }
+
     override var isOpaque: Bool { false }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
@@ -390,59 +425,192 @@ final class OverlayCanvasView: NSView {
 
     override func resetCursorRects() {
         super.resetCursorRects()
-        if tool == .draw && !curtainActive {
+        if !curtainActive && tool.capturesMouse && tool != .eraser {
             addCursorRect(bounds, cursor: .crosshair)
         }
     }
 
     func undoStroke() {
+        if let op = undoStack.popLast() {
+            switch op {
+            case .add:
+                if !strokes.isEmpty { strokes.removeLast() }
+            case .remove(let removed):
+                strokes.append(contentsOf: removed)
+            }
+            needsDisplay = true
+            onStrokesChange?()
+            return
+        }
         guard !strokes.isEmpty else { return }
         strokes.removeLast()
         needsDisplay = true
+        onStrokesChange?()
     }
 
-    func clearStrokes() {
+    func clearStrokes(recordUndo: Bool = true) {
+        if recordUndo && !strokes.isEmpty {
+            undoStack.append(.remove(strokes))
+            if undoStack.count > 60 { undoStack.removeFirst() }
+        } else if !recordUndo {
+            undoStack.removeAll()
+        }
         strokes.removeAll()
         activeStroke = nil
+        isErasing = false
+        activeEraseBatch.removeAll()
         needsDisplay = true
+        onStrokesChange?()
+    }
+
+    private func distToSegment(_ p: CGPoint, _ a: CGPoint, _ b: CGPoint) -> CGFloat {
+        let dx = b.x - a.x
+        let dy = b.y - a.y
+        let len2 = dx * dx + dy * dy
+        if len2 <= 1e-6 { return hypot(p.x - a.x, p.y - a.y) }
+        let t = max(0, min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2))
+        return hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
+    }
+
+    private func hitTest(stroke: OverlayStroke, at pt: CGPoint) -> Bool {
+        guard !stroke.points.isEmpty else { return false }
+        let tol = max(16.0, stroke.lineWidth * 1.35)
+        switch stroke.kind {
+        case .rect:
+            guard let p0 = stroke.points.first?.point, let p1 = stroke.points.last?.point else { return false }
+            let x1 = min(p0.x, p1.x)
+            let x2 = max(p0.x, p1.x)
+            let y1 = min(p0.y, p1.y)
+            let y2 = max(p0.y, p1.y)
+            return distToSegment(pt, CGPoint(x: x1, y: y1), CGPoint(x: x2, y: y1)) <= tol
+                || distToSegment(pt, CGPoint(x: x2, y: y1), CGPoint(x: x2, y: y2)) <= tol
+                || distToSegment(pt, CGPoint(x: x2, y: y2), CGPoint(x: x1, y: y2)) <= tol
+                || distToSegment(pt, CGPoint(x: x1, y: y2), CGPoint(x: x1, y: y1)) <= tol
+
+        case .ellipse:
+            guard let p0 = stroke.points.first?.point, let p1 = stroke.points.last?.point else { return false }
+            let cx = (p0.x + p1.x) * 0.5
+            let cy = (p0.y + p1.y) * 0.5
+            let rx = max(6.0, abs(p1.x - p0.x) * 0.5)
+            let ry = max(6.0, abs(p1.y - p0.y) * 0.5)
+            let norm = hypot((pt.x - cx) / rx, (pt.y - cy) / ry)
+            let avgR = (rx + ry) * 0.5
+            return abs(norm - 1.0) * avgR <= tol
+
+        case .arrow:
+            guard let p0 = stroke.points.first?.point, let p1 = stroke.points.last?.point else { return false }
+            return distToSegment(pt, p0, p1) <= tol
+
+        case .freehand, .highlighter:
+            if stroke.points.count == 1 {
+                return hypot(pt.x - stroke.points[0].point.x, pt.y - stroke.points[0].point.y) <= tol
+            }
+            for i in 1..<stroke.points.count {
+                if distToSegment(pt, stroke.points[i - 1].point, stroke.points[i].point) <= tol {
+                    return true
+                }
+            }
+            return false
+        }
+    }
+
+    private func erase(at pt: CGPoint) {
+        var remaining: [OverlayStroke] = []
+        var removedAny = false
+        for s in strokes {
+            if hitTest(stroke: s, at: pt) {
+                activeEraseBatch.append(s)
+                removedAny = true
+            } else {
+                remaining.append(s)
+            }
+        }
+        if removedAny {
+            strokes = remaining
+            needsDisplay = true
+            onStrokesChange?()
+        }
+    }
+
+    private func constrainedPoint(_ pt: CGPoint, from origin: CGPoint, constrain: Bool) -> CGPoint {
+        guard constrain else { return pt }
+        let dx = pt.x - origin.x
+        let dy = pt.y - origin.y
+        let side = max(abs(dx), abs(dy))
+        return CGPoint(
+            x: origin.x + (dx >= 0 ? side : -side),
+            y: origin.y + (dy >= 0 ? side : -side)
+        )
     }
 
     override func mouseDown(with event: NSEvent) {
-        guard tool == .draw && !curtainActive else { return }
+        guard !curtainActive && tool.capturesMouse else { return }
         let pt = convert(event.locationInWindow, from: nil)
+        cursorInPanel = pt
+
+        if tool == .eraser {
+            isErasing = true
+            activeEraseBatch.removeAll()
+            onInteractionChange?(true)
+            erase(at: pt)
+            needsDisplay = true
+            return
+        }
+
         let mods = event.modifierFlags
         let kind: OverlayShapeKind
-        if mods.contains(.shift) {
-            kind = .arrow
-        } else if mods.contains(.option) {
-            kind = .rect
-        } else {
-            kind = .freehand
+        switch tool {
+        case .arrow: kind = .arrow
+        case .rect: kind = .rect
+        case .ellipse: kind = .ellipse
+        case .highlighter: kind = .highlighter
+        case .draw:
+            if mods.contains(.shift) {
+                kind = .arrow
+            } else if mods.contains(.option) {
+                kind = .rect
+            } else {
+                kind = .freehand
+            }
+        default:
+            return
         }
-        let baseWidth = max(3.5, bounds.height * 0.0055)
+        let baseWidth: CGFloat = (kind == .highlighter)
+            ? max(18.0, bounds.height * 0.028)
+            : max(3.5, bounds.height * 0.0055)
         activeStroke = OverlayStroke(
             kind: kind,
             points: [(pt, CACurrentMediaTime())],
             color: activeInkColor,
             lineWidth: baseWidth
         )
+        onInteractionChange?(true)
         needsDisplay = true
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard var stroke = activeStroke else { return }
         let pt = convert(event.locationInWindow, from: nil)
+        cursorInPanel = pt
+        if isErasing {
+            erase(at: pt)
+            needsDisplay = true
+            return
+        }
+        guard var stroke = activeStroke else { return }
         let now = CACurrentMediaTime()
-        if stroke.kind == .freehand {
+        if stroke.kind == .freehand || stroke.kind == .highlighter {
             if let last = stroke.points.last, hypot(pt.x - last.point.x, pt.y - last.point.y) < 1.5 {
                 return
             }
             stroke.points.append((pt, now))
         } else {
+            let origin = stroke.points.first?.point ?? pt
+            let useShiftSquare = event.modifierFlags.contains(.shift) && (stroke.kind == .rect || stroke.kind == .ellipse)
+            let endPt = constrainedPoint(pt, from: origin, constrain: useShiftSquare)
             if stroke.points.count <= 1 {
-                stroke.points.append((pt, now))
+                stroke.points.append((endPt, now))
             } else {
-                stroke.points[1] = (pt, now)
+                stroke.points[1] = (endPt, now)
             }
         }
         activeStroke = stroke
@@ -450,18 +618,40 @@ final class OverlayCanvasView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard var stroke = activeStroke else { return }
         let pt = convert(event.locationInWindow, from: nil)
+        cursorInPanel = pt
+        if isErasing {
+            isErasing = false
+            if !activeEraseBatch.isEmpty {
+                undoStack.append(.remove(activeEraseBatch))
+                if undoStack.count > 60 { undoStack.removeFirst() }
+                activeEraseBatch.removeAll()
+            }
+            onInteractionChange?(false)
+            onStrokesChange?()
+            needsDisplay = true
+            return
+        }
+        guard var stroke = activeStroke else { return }
         let now = CACurrentMediaTime()
-        if stroke.kind == .freehand {
-            stroke.points.append((pt, now))
-        } else if stroke.points.count <= 1 {
+        if stroke.kind == .freehand || stroke.kind == .highlighter {
             stroke.points.append((pt, now))
         } else {
-            stroke.points[1] = (pt, now)
+            let origin = stroke.points.first?.point ?? pt
+            let useShiftSquare = event.modifierFlags.contains(.shift) && (stroke.kind == .rect || stroke.kind == .ellipse)
+            let endPt = constrainedPoint(pt, from: origin, constrain: useShiftSquare)
+            if stroke.points.count <= 1 {
+                stroke.points.append((endPt, now))
+            } else {
+                stroke.points[1] = (endPt, now)
+            }
         }
         strokes.append(stroke)
+        undoStack.append(.add)
+        if undoStack.count > 60 { undoStack.removeFirst() }
         activeStroke = nil
+        onInteractionChange?(false)
+        onStrokesChange?()
         needsDisplay = true
     }
 
@@ -476,8 +666,8 @@ final class OverlayCanvasView: NSView {
         }
 
         // AppKit/WindowServer skips alpha==0 pixels for mouse hit-testing even with ignoresMouseEvents=false.
-        // Paint a visually imperceptible 1/255 scrim in Draw mode so drags capture cleanly everywhere.
-        if tool == .draw {
+        // Paint a visually imperceptible 1/255 scrim when capturing drags so events capture cleanly everywhere.
+        if tool.capturesMouse {
             ctx.setFillColor(NSColor(white: 0, alpha: 0.005).cgColor)
             ctx.fill(bounds)
         }
@@ -497,63 +687,25 @@ final class OverlayCanvasView: NSView {
             drawLaser(in: ctx)
         }
 
-        if tool != .off {
-            drawToolBadge(in: ctx)
+        if tool == .eraser, let center = cursorInPanel {
+            drawEraserCursor(at: center, in: ctx)
         }
     }
 
-    private func drawToolBadge(in ctx: CGContext) {
-        let label: String
-        let dotColor: NSColor
-        switch tool {
-        case .off: return
-        case .laser:
-            label = "Laser · Esc"
-            dotColor = alertColor
-        case .draw:
-            label = "Draw · 1–4 · ⌘Z · X · Esc"
-            dotColor = activeInkColor
-        case .spotlight:
-            label = "Spotlight · Esc"
-            dotColor = NSColor(srgbRed: 0.90, green: 0.72, blue: 0.25, alpha: 1.0)
-        }
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedSystemFont(ofSize: 11.5, weight: .semibold),
-            .foregroundColor: NSColor(white: 0.96, alpha: 0.94),
-        ]
-        let text = NSAttributedString(string: label, attributes: attrs)
-        let textSize = text.size()
-        let padX: CGFloat = 12
-        let dotSize: CGFloat = 8
-        let gap: CGFloat = 8
-        let pillW = padX * 2 + dotSize + gap + ceil(textSize.width)
-        let pillH: CGFloat = 28
-        let pillRect = CGRect(x: 20, y: 20, width: pillW, height: pillH)
-        let pillPath = CGPath(roundedRect: pillRect, cornerWidth: pillH / 2, cornerHeight: pillH / 2, transform: nil)
-
+    private func drawEraserCursor(at center: CGPoint, in ctx: CGContext) {
+        let r: CGFloat = max(12.0, bounds.height * 0.015)
+        let rect = CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)
         ctx.saveGState()
-        ctx.addPath(pillPath)
-        ctx.setFillColor(NSColor(srgbRed: 0.06, green: 0.09, blue: 0.08, alpha: 0.86).cgColor)
-        ctx.fillPath()
-        ctx.addPath(pillPath)
-        ctx.setStrokeColor(NSColor(white: 1.0, alpha: 0.16).cgColor)
-        ctx.setLineWidth(1.0)
-        ctx.strokePath()
-
-        let dotRect = CGRect(
-            x: pillRect.minX + padX,
-            y: pillRect.midY - dotSize / 2,
-            width: dotSize,
-            height: dotSize
-        )
-        ctx.setFillColor(dotColor.cgColor)
-        ctx.fillEllipse(in: dotRect)
+        ctx.setFillColor((isErasing ? alertColor.withAlphaComponent(0.18) : NSColor(white: 0.5, alpha: 0.12)).cgColor)
+        ctx.fillEllipse(in: rect)
+        ctx.setStrokeColor(NSColor.white.withAlphaComponent(0.85).cgColor)
+        ctx.setLineWidth(2.0)
+        ctx.strokeEllipse(in: rect)
+        ctx.setStrokeColor((isErasing ? alertColor : NSColor(white: 0.1, alpha: 0.9)).cgColor)
+        ctx.setLineWidth(1.3)
+        ctx.setLineDash(phase: 0, lengths: [4, 3])
+        ctx.strokeEllipse(in: rect)
         ctx.restoreGState()
-
-        text.draw(at: NSPoint(
-            x: dotRect.maxX + gap,
-            y: pillRect.midY - textSize.height / 2 + 0.5
-        ))
     }
 
     private func drawSpotlight(in ctx: CGContext) {
@@ -696,6 +848,36 @@ final class OverlayCanvasView: NSView {
             ctx.addPath(path)
             ctx.strokePath()
 
+        case .ellipse:
+            guard let first = stroke.points.first?.point, let last = stroke.points.last?.point else { break }
+            let rect = CGRect(
+                x: min(first.x, last.x),
+                y: min(first.y, last.y),
+                width: abs(last.x - first.x),
+                height: abs(last.y - first.y)
+            )
+            if rect.width < 2 && rect.height < 2 { break }
+            ctx.setLineWidth(stroke.lineWidth)
+            ctx.strokeEllipse(in: rect)
+
+        case .highlighter:
+            ctx.setShadow(offset: .zero, blur: 0, color: nil)
+            ctx.setStrokeColor(stroke.color.withAlphaComponent(0.36).cgColor)
+            ctx.setFillColor(stroke.color.withAlphaComponent(0.36).cgColor)
+            ctx.setLineWidth(stroke.lineWidth)
+            if stroke.points.count == 1 {
+                let p = stroke.points[0].point
+                let r = stroke.lineWidth * 0.5
+                ctx.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
+                break
+            }
+            ctx.beginPath()
+            ctx.move(to: stroke.points[0].point)
+            for i in 1..<stroke.points.count {
+                ctx.addLine(to: stroke.points[i].point)
+            }
+            ctx.strokePath()
+
         case .freehand:
             if stroke.points.count == 1 {
                 let p = stroke.points[0].point
@@ -736,9 +918,21 @@ final class OverlayCanvasView: NSView {
 }
 
 @MainActor
+final class OverlayDockPanel: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+@MainActor
 final class OverlayController: NSObject {
     private var panel: OverlayPanel?
     private var canvas: OverlayCanvasView?
+    private var dockPanel: OverlayDockPanel?
+    private var dockToolButtons: [(OverlayTool, NSButton)] = []
+    private var dockColorButtons: [(Int, NSButton)] = []
+    private var dockUndoButton: NSButton?
+    private var dockClearButton: NSButton?
+    private var currentScreen: NSScreen?
     private var tickTimer: Timer?
     private var globalMouseMonitor: Any?
     private(set) var tool: OverlayTool = .off
@@ -750,6 +944,7 @@ final class OverlayController: NSObject {
     }
 
     private func ensurePanel(on screen: NSScreen) -> (OverlayPanel, OverlayCanvasView) {
+        currentScreen = screen
         if let panel, let canvas {
             panel.setFrame(screen.frame, display: false)
             canvas.frame = NSRect(origin: .zero, size: screen.frame.size)
@@ -758,23 +953,298 @@ final class OverlayController: NSObject {
         let p = OverlayPanel(screen: screen)
         let v = OverlayCanvasView(frame: NSRect(origin: .zero, size: screen.frame.size))
         v.autoresizingMask = [.width, .height]
+        v.onInteractionChange = { [weak self] drawing in
+            self?.setDockDimmed(drawing)
+        }
+        v.onStrokesChange = { [weak self] in
+            self?.syncDockVisuals()
+        }
         p.contentView = v
         panel = p
         canvas = v
         return (p, v)
     }
 
+    private func ensureDock(on screen: NSScreen) -> OverlayDockPanel {
+        if let dockPanel {
+            repositionDock(dockPanel, on: screen)
+            return dockPanel
+        }
+        let dock = OverlayDockPanel(
+            contentRect: NSRect(x: 0, y: 0, width: 44, height: 390),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        dock.isOpaque = false
+        dock.backgroundColor = .clear
+        dock.hasShadow = true
+        dock.hidesOnDeactivate = false
+        dock.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+        dock.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        dock.ignoresMouseEvents = false
+
+        let fx = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 44, height: 390))
+        fx.material = .hudWindow
+        fx.blendingMode = .behindWindow
+        fx.state = .active
+        fx.appearance = NSAppearance(named: .darkAqua)
+        fx.wantsLayer = true
+        fx.layer?.cornerRadius = 14
+        fx.layer?.masksToBounds = true
+        fx.layer?.borderWidth = 1
+        fx.layer?.borderColor = NSColor(white: 1.0, alpha: 0.16).cgColor
+        fx.autoresizingMask = [.width, .height]
+        dock.contentView = fx
+
+        let stack = NSStackView()
+        stack.orientation = .vertical
+        stack.alignment = .centerX
+        stack.spacing = 2
+        stack.edgeInsets = NSEdgeInsets(top: 7, left: 6, bottom: 7, right: 6)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        fx.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: fx.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: fx.trailingAnchor),
+            stack.topAnchor.constraint(equalTo: fx.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: fx.bottomAnchor),
+        ])
+
+        func makeIconButton(symbol: String, fallback: String, tip: String, tag: Int = 0, action: Selector) -> NSButton {
+            let btn = NSButton()
+            btn.isBordered = false
+            btn.wantsLayer = true
+            btn.layer?.cornerRadius = 8
+            btn.toolTip = tip
+            btn.tag = tag
+            btn.target = self
+            btn.action = action
+            if let img = NSImage(systemSymbolName: symbol, accessibilityDescription: tip) {
+                let cfg = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
+                btn.image = img.withSymbolConfiguration(cfg) ?? img
+                btn.imagePosition = .imageOnly
+            } else {
+                btn.title = fallback
+                btn.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+            }
+            btn.contentTintColor = NSColor(white: 0.94, alpha: 0.90)
+            btn.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                btn.widthAnchor.constraint(equalToConstant: 32),
+                btn.heightAnchor.constraint(equalToConstant: 28),
+            ])
+            return btn
+        }
+
+        func addSep() {
+            let sep = NSView()
+            sep.wantsLayer = true
+            sep.layer?.backgroundColor = NSColor(white: 1.0, alpha: 0.16).cgColor
+            sep.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                sep.widthAnchor.constraint(equalToConstant: 20),
+                sep.heightAnchor.constraint(equalToConstant: 1),
+            ])
+            stack.addArrangedSubview(sep)
+            stack.setCustomSpacing(4, after: sep)
+        }
+
+        dockToolButtons.removeAll()
+        let primaryTools: [(OverlayTool, String, String, String, Int)] = [
+            (.laser, "smallcircle.filled.circle", "L", "Laser (l)", 1),
+            (.draw, "pencil.tip", "D", "Pen (d)", 2),
+            (.highlighter, "highlighter", "H", "Highlighter (h)", 3),
+            (.eraser, "eraser", "E", "Eraser (e)", 4),
+        ]
+        for (t, sym, fb, tip, tag) in primaryTools {
+            let b = makeIconButton(symbol: sym, fallback: fb, tip: tip, tag: tag, action: #selector(dockToolClicked(_:)))
+            stack.addArrangedSubview(b)
+            dockToolButtons.append((t, b))
+        }
+        addSep()
+
+        let shapeTools: [(OverlayTool, String, String, String, Int)] = [
+            (.arrow, "arrow.up.right", "↗", "Arrow (a)", 5),
+            (.rect, "rectangle", "□", "Box (r)", 6),
+            (.ellipse, "circle", "○", "Circle (c)", 7),
+            (.spotlight, "viewfinder.circle", "◎", "Spotlight (i)", 8),
+        ]
+        for (t, sym, fb, tip, tag) in shapeTools {
+            let b = makeIconButton(symbol: sym, fallback: fb, tip: tip, tag: tag, action: #selector(dockToolClicked(_:)))
+            stack.addArrangedSubview(b)
+            dockToolButtons.append((t, b))
+        }
+        addSep()
+
+        dockColorButtons.removeAll()
+        let swatchColors: [(Int, NSColor, String)] = [
+            (1, NSColor(srgbRed: 0.85, green: 0.21, blue: 0.18, alpha: 1.0), "Crimson (1)"),
+            (2, NSColor(srgbRed: 0.20, green: 0.56, blue: 0.74, alpha: 1.0), "Fjord (2)"),
+            (3, NSColor(srgbRed: 0.82, green: 0.56, blue: 0.18, alpha: 1.0), "Ochre (3)"),
+            (4, NSColor(srgbRed: 0.92, green: 0.96, blue: 0.94, alpha: 1.0), "Ink (4)"),
+        ]
+        let row1 = NSStackView()
+        row1.orientation = .horizontal
+        row1.spacing = 4
+        let row2 = NSStackView()
+        row2.orientation = .horizontal
+        row2.spacing = 4
+        for (idx, (slot, col, tip)) in swatchColors.enumerated() {
+            let sw = NSButton()
+            sw.title = ""
+            sw.isBordered = false
+            sw.wantsLayer = true
+            sw.layer?.cornerRadius = 7
+            sw.layer?.backgroundColor = col.cgColor
+            sw.toolTip = tip
+            sw.tag = slot
+            sw.target = self
+            sw.action = #selector(dockColorClicked(_:))
+            sw.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                sw.widthAnchor.constraint(equalToConstant: 14),
+                sw.heightAnchor.constraint(equalToConstant: 14),
+            ])
+            (idx < 2 ? row1 : row2).addArrangedSubview(sw)
+            dockColorButtons.append((slot, sw))
+        }
+        let colorBox = NSStackView(views: [row1, row2])
+        colorBox.orientation = .vertical
+        colorBox.spacing = 4
+        colorBox.edgeInsets = NSEdgeInsets(top: 2, left: 0, bottom: 2, right: 0)
+        stack.addArrangedSubview(colorBox)
+        addSep()
+
+        let undoBtn = makeIconButton(symbol: "arrow.uturn.backward", fallback: "↶", tip: "Undo (⌘Z)", action: #selector(dockUndoClicked))
+        let clearBtn = makeIconButton(symbol: "trash", fallback: "⌫", tip: "Clear All (x)", action: #selector(dockClearClicked))
+        let closeBtn = makeIconButton(symbol: "xmark", fallback: "×", tip: "Done (Esc)", action: #selector(dockCloseClicked))
+        stack.addArrangedSubview(undoBtn)
+        stack.addArrangedSubview(clearBtn)
+        stack.addArrangedSubview(closeBtn)
+        dockUndoButton = undoBtn
+        dockClearButton = clearBtn
+
+        dock.setContentSize(stack.fittingSize)
+        repositionDock(dock, on: screen)
+        dockPanel = dock
+        syncDockVisuals()
+        return dock
+    }
+
+    private func repositionDock(_ dock: OverlayDockPanel, on screen: NSScreen) {
+        let f = screen.frame
+        let size = dock.frame.size
+        let x = f.minX + 14
+        let y = f.midY - size.height * 0.5
+        dock.setFrameOrigin(NSPoint(x: x, y: y))
+    }
+
+    private func setDockDimmed(_ dimmed: Bool) {
+        guard let dockPanel, dockPanel.isVisible else { return }
+        dockPanel.ignoresMouseEvents = dimmed
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.14
+            dockPanel.animator().alphaValue = dimmed ? 0.22 : 0.96
+        }
+    }
+
+    private func syncDockVisuals() {
+        let activeSlot = canvas?.colorSlot ?? 1
+        for (t, btn) in dockToolButtons {
+            let active = (t == tool)
+            if active {
+                if t == .laser {
+                    btn.layer?.backgroundColor = NSColor.systemRed.cgColor
+                    btn.contentTintColor = .white
+                } else {
+                    btn.layer?.backgroundColor = NSColor(white: 0.96, alpha: 0.95).cgColor
+                    btn.contentTintColor = NSColor(srgbRed: 0.08, green: 0.12, blue: 0.10, alpha: 1.0)
+                }
+            } else {
+                btn.layer?.backgroundColor = NSColor.clear.cgColor
+                btn.contentTintColor = NSColor(white: 0.92, alpha: 0.88)
+            }
+        }
+        for (slot, btn) in dockColorButtons {
+            let active = (slot == activeSlot)
+            btn.layer?.borderWidth = active ? 2.0 : 0.0
+            btn.layer?.borderColor = active ? NSColor.white.cgColor : NSColor.clear.cgColor
+        }
+        let canUndo = canvas?.canUndo ?? false
+        let hasInk = !(canvas?.strokes.isEmpty ?? true)
+        dockUndoButton?.isEnabled = canUndo
+        dockUndoButton?.alphaValue = canUndo ? 1.0 : 0.32
+        dockClearButton?.isEnabled = hasInk
+        dockClearButton?.alphaValue = hasInk ? 1.0 : 0.32
+    }
+
+    @objc private func dockToolClicked(_ sender: NSButton) {
+        guard let screen = currentScreen ?? NSScreen.main else { return }
+        let target: OverlayTool
+        switch sender.tag {
+        case 1: target = .laser
+        case 2: target = .draw
+        case 3: target = .highlighter
+        case 4: target = .eraser
+        case 5: target = .arrow
+        case 6: target = .rect
+        case 7: target = .ellipse
+        case 8: target = .spotlight
+        default: return
+        }
+        toggle(tool: target, on: screen)
+    }
+
+    @objc private func dockColorClicked(_ sender: NSButton) {
+        setColorSlot(sender.tag)
+        if !tool.isInkTool, let screen = currentScreen ?? NSScreen.main {
+            toggle(tool: .draw, on: screen)
+        }
+    }
+
+    @objc private func dockUndoClicked() {
+        undoStroke()
+    }
+
+    @objc private func dockClearClicked() {
+        clearInk()
+    }
+
+    @objc private func dockCloseClicked() {
+        exitToolsKeepingInk()
+    }
+
+    func exitToolsKeepingInk() {
+        tool = .off
+        curtainActive = false
+        canvas?.laserTail.removeAll()
+        canvas?.cursorInPanel = nil
+        if let screen = currentScreen ?? NSScreen.main {
+            syncOverlayState(on: screen)
+        } else {
+            teardownOrderOut()
+        }
+        onStateChange?()
+    }
+
     func updateScreen(_ screen: NSScreen) {
-        guard let panel, let canvas else { return }
-        panel.setFrame(screen.frame, display: false)
-        canvas.frame = NSRect(origin: .zero, size: screen.frame.size)
-        canvas.needsDisplay = true
+        currentScreen = screen
+        if let panel, let canvas {
+            panel.setFrame(screen.frame, display: false)
+            canvas.frame = NSRect(origin: .zero, size: screen.frame.size)
+            canvas.needsDisplay = true
+        }
+        if let dockPanel, dockPanel.isVisible {
+            repositionDock(dockPanel, on: screen)
+        }
     }
 
     func setColorSlot(_ slot: Int) {
         guard slot >= 1 && slot <= 4 else { return }
         canvas?.colorSlot = slot
         canvas?.needsDisplay = true
+        syncDockVisuals()
     }
 
     func undoStroke() {
@@ -782,6 +1252,8 @@ final class OverlayController: NSObject {
         if !curtainActive && tool == .off && (canvas?.strokes.isEmpty ?? true) {
             teardownOrderOut()
         }
+        syncDockVisuals()
+        onStateChange?()
     }
 
     func toggle(tool target: OverlayTool, on screen: NSScreen) {
@@ -797,17 +1269,18 @@ final class OverlayController: NSObject {
     }
 
     func clearInk() {
-        canvas?.clearStrokes()
+        canvas?.clearStrokes(recordUndo: true)
         if !curtainActive && tool == .off {
             teardownOrderOut()
         }
+        syncDockVisuals()
         onStateChange?()
     }
 
     func dismissAll() {
         tool = .off
         curtainActive = false
-        canvas?.clearStrokes()
+        canvas?.clearStrokes(recordUndo: false)
         canvas?.laserTail.removeAll()
         canvas?.cursorInPanel = nil
         teardownOrderOut()
@@ -828,9 +1301,11 @@ final class OverlayController: NSObject {
         panel?.backgroundColor = .clear
         panel?.ignoresMouseEvents = true
         panel?.orderOut(nil)
+        dockPanel?.orderOut(nil)
     }
 
     private func syncOverlayState(on screen: NSScreen) {
+        currentScreen = screen
         let shouldShow = curtainActive || tool != .off || (canvas?.strokes.isEmpty == false)
         guard shouldShow else {
             teardownOrderOut()
@@ -843,14 +1318,24 @@ final class OverlayController: NSObject {
         if tool != .laser {
             v.laserTail.removeAll()
         }
-        let captureMouse = (tool == .draw && !curtainActive)
+        let captureMouse = (tool.capturesMouse && !curtainActive)
         p.backgroundColor = captureMouse ? NSColor(white: 0, alpha: 0.005) : .clear
         p.ignoresMouseEvents = !captureMouse
         p.invalidateCursorRects(for: v)
         p.orderFrontRegardless()
         v.needsDisplay = true
 
-        let needsTicker = !curtainActive && (tool == .laser || tool == .spotlight)
+        if tool != .off && !curtainActive {
+            let dock = ensureDock(on: screen)
+            dock.alphaValue = 0.96
+            dock.ignoresMouseEvents = false
+            dock.orderFrontRegardless()
+            syncDockVisuals()
+        } else {
+            dockPanel?.orderOut(nil)
+        }
+
+        let needsTicker = !curtainActive && (tool == .laser || tool == .spotlight || tool == .eraser)
         if needsTicker {
             if tickTimer == nil {
                 let t = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
@@ -1265,9 +1750,33 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
                         self.toggleStageLaser()
                         reply(["ok": true, "cmd": cmd, "nativeOverlay": true, "tool": "\(self.overlay.tool)"])
                         return
-                    case "pen", "draw", "highlighter":
+                    case "pen", "draw":
                         self.toggleStageDraw()
                         reply(["ok": true, "cmd": cmd, "nativeOverlay": true, "tool": "\(self.overlay.tool)"])
+                        return
+                    case "highlighter":
+                        self.overlay.toggle(tool: .highlighter, on: self.resolvedAudienceScreen())
+                        reply(["ok": true, "cmd": cmd, "nativeOverlay": true, "tool": "\(self.overlay.tool)"])
+                        return
+                    case "eraser":
+                        self.overlay.toggle(tool: .eraser, on: self.resolvedAudienceScreen())
+                        reply(["ok": true, "cmd": cmd, "nativeOverlay": true, "tool": "\(self.overlay.tool)"])
+                        return
+                    case "arrow":
+                        self.overlay.toggle(tool: .arrow, on: self.resolvedAudienceScreen())
+                        reply(["ok": true, "cmd": cmd, "nativeOverlay": true, "tool": "\(self.overlay.tool)"])
+                        return
+                    case "rect":
+                        self.overlay.toggle(tool: .rect, on: self.resolvedAudienceScreen())
+                        reply(["ok": true, "cmd": cmd, "nativeOverlay": true, "tool": "\(self.overlay.tool)"])
+                        return
+                    case "ellipse":
+                        self.overlay.toggle(tool: .ellipse, on: self.resolvedAudienceScreen())
+                        reply(["ok": true, "cmd": cmd, "nativeOverlay": true, "tool": "\(self.overlay.tool)"])
+                        return
+                    case "undo":
+                        self.overlay.undoStroke()
+                        reply(["ok": true, "cmd": cmd, "nativeOverlay": true])
                         return
                     case "spotlight":
                         self.toggleStageSpotlight()
@@ -1893,7 +2402,7 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
 
     private func syncHudAnnotationButtons() {
         hudLaserButton?.contentTintColor = (overlay.tool == .laser) ? .systemRed : .white
-        hudDrawButton?.contentTintColor = (overlay.tool == .draw) ? .systemRed : .white
+        hudDrawButton?.contentTintColor = overlay.tool.capturesMouse ? .systemRed : .white
     }
 
     private func repositionHudPanel() {
@@ -1980,7 +2489,11 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
         // When native OverlayPanel is active, handle Esc, undo, colors, clear, and tool toggles directly.
         if overlay.isVisible {
             if event.keyCode == UInt16(kVK_Escape) {
-                overlay.dismissAll()
+                if overlay.tool != .off || overlay.curtainActive {
+                    overlay.exitToolsKeepingInk()
+                } else {
+                    overlay.dismissAll()
+                }
                 if case .curtain(let inner) = scene { scene = inner }
                 return true
             }
@@ -1996,7 +2509,12 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
                 case "4": overlay.setColorSlot(4); return true
                 case "x": overlay.clearInk(); return true
                 case "l": overlay.toggle(tool: .laser, on: resolvedAudienceScreen()); return true
-                case "d", "h": overlay.toggle(tool: .draw, on: resolvedAudienceScreen()); return true
+                case "d": overlay.toggle(tool: .draw, on: resolvedAudienceScreen()); return true
+                case "h": overlay.toggle(tool: .highlighter, on: resolvedAudienceScreen()); return true
+                case "e": overlay.toggle(tool: .eraser, on: resolvedAudienceScreen()); return true
+                case "a": overlay.toggle(tool: .arrow, on: resolvedAudienceScreen()); return true
+                case "r": overlay.toggle(tool: .rect, on: resolvedAudienceScreen()); return true
+                case "c": overlay.toggle(tool: .ellipse, on: resolvedAudienceScreen()); return true
                 case "i": overlay.toggle(tool: .spotlight, on: resolvedAudienceScreen()); return true
                 case "b", ".":
                     overlay.toggleCurtain(on: resolvedAudienceScreen())
@@ -2017,7 +2535,10 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
         if !audienceSupportsAnnotations && mods.isEmpty {
             switch ch {
             case "l": overlay.toggle(tool: .laser, on: resolvedAudienceScreen()); return true
-            case "d", "h": overlay.toggle(tool: .draw, on: resolvedAudienceScreen()); return true
+            case "d": overlay.toggle(tool: .draw, on: resolvedAudienceScreen()); return true
+            case "h": overlay.toggle(tool: .highlighter, on: resolvedAudienceScreen()); return true
+            case "e": overlay.toggle(tool: .eraser, on: resolvedAudienceScreen()); return true
+            case "a": overlay.toggle(tool: .arrow, on: resolvedAudienceScreen()); return true
             case "i": overlay.toggle(tool: .spotlight, on: resolvedAudienceScreen()); return true
             case "x": overlay.clearInk(); return true
             case "b", ".":

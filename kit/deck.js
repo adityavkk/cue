@@ -56,6 +56,53 @@
   const stageInk = ensureEl('stageInk', '<canvas class="stage-ink" id="stageInk" aria-hidden="true"></canvas>', deck, 'beforeend')
   const stageCurtain = ensureEl('stageCurtain', '<div class="stage-curtain" id="stageCurtain" aria-hidden="true"></div>')
   const stageToast = ensureEl('stageToast', '<div class="stage-toast" id="stageToast" aria-live="polite" aria-atomic="true"></div>')
+  const drawDock = ensureEl(
+    'drawDock',
+    `<aside class="draw-dock" id="drawDock" role="toolbar" aria-orientation="vertical" aria-label="Draw and annotation tools">
+      <button type="button" class="dd-btn is-laser" data-dd-tool="laser" aria-pressed="false" aria-label="Laser pointer (l)" data-tip="Laser · l">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="9" cy="9" r="2.6" fill="currentColor" stroke="none"/><path d="M9 2.5v2M9 13.5v2M2.5 9h2M13.5 9h2M4.4 4.4l1.4 1.4M12.2 12.2l1.4 1.4M13.6 4.4l-1.4 1.4M5.8 12.2l-1.4 1.4"/></svg>
+      </button>
+      <button type="button" class="dd-btn" data-dd-tool="pen" aria-pressed="false" aria-label="Pen (d)" data-tip="Pen · d">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.8 2.8a1.7 1.7 0 0 1 2.4 2.4l-8.4 8.4-3.6 1 1-3.6 8.6-8.2Z"/><path d="m11 4.6 2.4 2.4"/></svg>
+      </button>
+      <button type="button" class="dd-btn" data-dd-tool="highlighter" aria-pressed="false" aria-label="Highlighter (h)" data-tip="Highlight · h">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m11.5 3 3.5 3.5-6.6 6.6-4.2.9.9-4.2L11.5 3Z"/><path d="M3 15.5h12"/></svg>
+      </button>
+      <button type="button" class="dd-btn" data-dd-tool="eraser" aria-pressed="false" aria-label="Eraser (e)" data-tip="Eraser · e">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m7.2 14.5-4-4a1.5 1.5 0 0 1 0-2.1l5.7-5.7a1.5 1.5 0 0 1 2.1 0l4 4a1.5 1.5 0 0 1 0 2.1l-5.7 5.7H7.2Z"/><path d="m6.4 6.4 5.2 5.2M9.5 14.5H15"/></svg>
+      </button>
+      <span class="dd-sep" aria-hidden="true"></span>
+      <button type="button" class="dd-btn" data-dd-tool="arrow" aria-pressed="false" aria-label="Arrow (a)" data-tip="Arrow · a">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 14.5 14 4"/><path d="M7.5 4H14v6.5"/></svg>
+      </button>
+      <button type="button" class="dd-btn" data-dd-tool="rect" aria-pressed="false" aria-label="Rectangle (r)" data-tip="Box · r">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="4" width="12" height="10" rx="2"/></svg>
+      </button>
+      <button type="button" class="dd-btn" data-dd-tool="ellipse" aria-pressed="false" aria-label="Circle / Ellipse (c)" data-tip="Circle · c">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="9" r="5.5"/></svg>
+      </button>
+      <button type="button" class="dd-btn" data-dd-tool="spotlight" aria-pressed="false" aria-label="Spotlight (i)" data-tip="Spotlight · i">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="9" r="4"/><circle cx="9" cy="9" r="7" stroke-dasharray="2.4 2.6"/></svg>
+      </button>
+      <span class="dd-sep" aria-hidden="true"></span>
+      <div class="dd-colors" role="group" aria-label="Ink colors">
+        <button type="button" class="dd-swatch" data-dd-color="1" style="--swatch-color: var(--alert)" aria-pressed="true" aria-label="Crimson (1)" title="Crimson (1)"></button>
+        <button type="button" class="dd-swatch" data-dd-color="2" style="--swatch-color: var(--data-2)" aria-pressed="false" aria-label="Fjord (2)" title="Fjord (2)"></button>
+        <button type="button" class="dd-swatch" data-dd-color="3" style="--swatch-color: var(--data-3)" aria-pressed="false" aria-label="Ochre (3)" title="Ochre (3)"></button>
+        <button type="button" class="dd-swatch" data-dd-color="4" style="--swatch-color: var(--ink)" aria-pressed="false" aria-label="Ink (4)" title="Ink (4)"></button>
+      </div>
+      <span class="dd-sep" aria-hidden="true"></span>
+      <button type="button" class="dd-btn" id="ddUndo" aria-label="Undo (⌘Z)" data-tip="Undo · ⌘Z">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7.5H11a3.5 3.5 0 1 1 0 7H8.5"/><path d="M7.2 4.8 4.2 7.5l3 2.7"/></svg>
+      </button>
+      <button type="button" class="dd-btn is-danger" id="ddClear" aria-label="Clear slide ink (x)" data-tip="Clear all · x">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5h11M7 5V3.5h4V5M5 5l.8 9.5h6.4L13 5"/></svg>
+      </button>
+      <button type="button" class="dd-btn" id="ddClose" aria-label="Done drawing (Esc)" data-tip="Done · Esc">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m5 5 8 8M13 5l-8 8"/></svg>
+      </button>
+    </aside>`,
+  )
 
   const notesDrawer = ensureEl(
     'notesDrawer',
@@ -87,6 +134,10 @@
           <button type="button" class="pr-tool-btn" id="prToolLaser" data-tool="laser" aria-pressed="false">Laser<kbd>l</kbd></button>
           <button type="button" class="pr-tool-btn" id="prToolPen" data-tool="pen" aria-pressed="false">Pen<kbd>d</kbd></button>
           <button type="button" class="pr-tool-btn" id="prToolHighlighter" data-tool="highlighter" aria-pressed="false">Highlight<kbd>h</kbd></button>
+          <button type="button" class="pr-tool-btn" id="prToolArrow" data-tool="arrow" aria-pressed="false">Arrow<kbd>a</kbd></button>
+          <button type="button" class="pr-tool-btn" id="prToolRect" data-tool="rect" aria-pressed="false">Box<kbd>r</kbd></button>
+          <button type="button" class="pr-tool-btn" id="prToolEllipse" data-tool="ellipse" aria-pressed="false">Circle<kbd>c</kbd></button>
+          <button type="button" class="pr-tool-btn" id="prToolEraser" data-tool="eraser" aria-pressed="false">Eraser<kbd>e</kbd></button>
           <button type="button" class="pr-tool-btn" id="prToolSpotlight" data-tool="spotlight" aria-pressed="false">Spot<kbd>i</kbd></button>
           <span class="pr-sep" aria-hidden="true"></span>
           <button type="button" class="pr-swatch" data-color="1" style="--swatch-color: var(--alert)" aria-pressed="true" aria-label="Crimson ink (1)" title="Crimson (1)"></button>
@@ -101,7 +152,7 @@
         <div class="pr-tool-right">
           <span class="pr-native-warn" id="prNativeWarn" hidden></span>
           <span class="pr-curtain-banner" id="prCurtainBanner" hidden>Curtain on, audience blacked out (b / .)</span>
-          <span class="pr-hint" id="prToolHint">Shift+drag: arrow, Opt+drag: box, Esc: off</span>
+          <span class="pr-hint" id="prToolHint">Shift+drag: square/circle · Esc: off</span>
         </div>
       </div>
       <div class="pr-stage">
@@ -142,6 +193,7 @@
         <button type="button" class="sm-btn" id="smReload" title="Reload embedded page" hidden>Reload</button>
         <button type="button" class="sm-btn" id="smOpenUrl" title="Open embedded page in new tab" hidden>Open &nearr;</button>
         <span class="sm-sep"></span>
+        <button type="button" class="sm-btn" id="smDraw" title="Draw tools & sidebar (d)" aria-label="Draw tools">Draw</button>
         <button type="button" class="sm-btn" id="smToggle" aria-expanded="false" aria-controls="stageMenuPanel" aria-keyshortcuts="m">Menu</button>
       </div>
       <div class="stage-menu-panel" id="stageMenuPanel" role="menu" hidden>
@@ -224,12 +276,22 @@
   const prToolLaser = document.getElementById('prToolLaser')
   const prToolPen = document.getElementById('prToolPen')
   const prToolHighlighter = document.getElementById('prToolHighlighter')
+  const prToolArrow = document.getElementById('prToolArrow')
+  const prToolRect = document.getElementById('prToolRect')
+  const prToolEllipse = document.getElementById('prToolEllipse')
+  const prToolEraser = document.getElementById('prToolEraser')
   const prToolSpotlight = document.getElementById('prToolSpotlight')
   const prToolUndo = document.getElementById('prToolUndo')
   const prToolClear = document.getElementById('prToolClear')
   const prToolCurtain = document.getElementById('prToolCurtain')
   const prSwatches = Array.from(document.querySelectorAll('.pr-swatch'))
+  const ddToolBtns = Array.from(drawDock.querySelectorAll('[data-dd-tool]'))
+  const ddSwatches = Array.from(drawDock.querySelectorAll('[data-dd-color]'))
+  const ddUndo = document.getElementById('ddUndo')
+  const ddClear = document.getElementById('ddClear')
+  const ddClose = document.getElementById('ddClose')
   const stageMenuPanel = document.getElementById('stageMenuPanel')
+  const smDraw = document.getElementById('smDraw')
   const smToggle = document.getElementById('smToggle')
   const smPos = document.getElementById('smPos')
   const smPrev = document.getElementById('smPrev')
@@ -401,6 +463,7 @@
   function markSynced() {
     peerSeen = true
     updateSyncBadge()
+    syncToolUI()
   }
 
   function isDuplicateSeq(sender, seq) {
@@ -743,9 +806,12 @@
   const LASER_WATCHDOG_MS = 1500
   let persistentStrokes = []
   const persistentById = new Map()
+  let undoStack = []
   let fadingGroups = []
   const fadingStrokeToGroup = new Map()
   let laserPtr = { on: false, x: 0.5, y: 0.5, tail: [] }
+  let eraserPtr = { on: false, x: 0.5, y: 0.5, erasing: false }
+  let activeEraseBatch = []
   let laserWatchdog = null
   let spotState = { on: false, x: 0.5, y: 0.5, r: spotlightRadius, snap: null }
   let activeStroke = null
@@ -762,7 +828,14 @@
   }
 
   function isInkTool(kind = tool.kind) {
-    return kind === 'laser' || kind === 'pen' || kind === 'highlighter'
+    return (
+      kind === 'laser' ||
+      kind === 'pen' ||
+      kind === 'highlighter' ||
+      kind === 'arrow' ||
+      kind === 'rect' ||
+      kind === 'ellipse'
+    )
   }
 
   function showToast(msg, { duration = 1200, actionLabel = '', onAction = null, soloOnly = false } = {}) {
@@ -811,14 +884,40 @@
     root.classList.toggle('is-tool-laser', tool.kind === 'laser')
     root.classList.toggle('is-tool-pen', tool.kind === 'pen')
     root.classList.toggle('is-tool-highlighter', tool.kind === 'highlighter')
+    root.classList.toggle('is-tool-arrow', tool.kind === 'arrow')
+    root.classList.toggle('is-tool-rect', tool.kind === 'rect')
+    root.classList.toggle('is-tool-ellipse', tool.kind === 'ellipse')
+    root.classList.toggle('is-tool-eraser', tool.kind === 'eraser')
     root.classList.toggle('is-tool-spotlight', tool.kind === 'spotlight')
     if (prToolLaser) prToolLaser.setAttribute('aria-pressed', tool.kind === 'laser' ? 'true' : 'false')
     if (prToolPen) prToolPen.setAttribute('aria-pressed', tool.kind === 'pen' ? 'true' : 'false')
     if (prToolHighlighter) prToolHighlighter.setAttribute('aria-pressed', tool.kind === 'highlighter' ? 'true' : 'false')
+    if (prToolArrow) prToolArrow.setAttribute('aria-pressed', tool.kind === 'arrow' ? 'true' : 'false')
+    if (prToolRect) prToolRect.setAttribute('aria-pressed', tool.kind === 'rect' ? 'true' : 'false')
+    if (prToolEllipse) prToolEllipse.setAttribute('aria-pressed', tool.kind === 'ellipse' ? 'true' : 'false')
+    if (prToolEraser) prToolEraser.setAttribute('aria-pressed', tool.kind === 'eraser' ? 'true' : 'false')
     if (prToolSpotlight) prToolSpotlight.setAttribute('aria-pressed', tool.kind === 'spotlight' ? 'true' : 'false')
     prSwatches.forEach((btn) => {
       btn.setAttribute('aria-pressed', Number(btn.dataset.color) === colorSlot ? 'true' : 'false')
     })
+    const sid = currentSlideId()
+    const hasSlideInk = persistentStrokes.some((s) => s.slide === sid && s.step <= step) || fadingGroups.length > 0
+    const hasUndo =
+      undoStack.some((u) => u.slide === sid) ||
+      persistentStrokes.some((s) => s.slide === sid && s.step <= step)
+    if (drawDock) {
+      const dockOpen = tool.kind !== 'off' && !curtainOn && !overview.open && !isPresenter && !peerSeen
+      drawDock.classList.toggle('is-open', dockOpen)
+      drawDock.classList.toggle('is-drawing', Boolean(activeStroke || eraserPtr.erasing))
+      ddToolBtns.forEach((btn) => {
+        btn.setAttribute('aria-pressed', btn.dataset.ddTool === tool.kind ? 'true' : 'false')
+      })
+      ddSwatches.forEach((btn) => {
+        btn.setAttribute('aria-pressed', Number(btn.dataset.ddColor) === colorSlot ? 'true' : 'false')
+      })
+      if (ddUndo) ddUndo.disabled = !hasUndo
+      if (ddClear) ddClear.disabled = !hasSlideInk
+    }
     if (tool.kind !== 'off' && prCapture) {
       prCapture.classList.remove('is-zoom-hover')
     }
@@ -889,6 +988,12 @@
     const prev = tool.kind
     if (prev === 'laser' && nextTool.kind !== 'laser') clearLaserLocal(true)
     if (prev === 'spotlight' && nextTool.kind !== 'spotlight') clearSpotlightLocal(true)
+    if (prev === 'eraser' && nextTool.kind !== 'eraser') {
+      eraserPtr.on = false
+      eraserPtr.erasing = false
+      activeEraseBatch = []
+      requestInkDraw()
+    }
     if (nextTool.kind !== 'off' && zoomed) closeImageZoom(false, true)
     clearSlideNumberBuffer()
     tool = nextTool
@@ -898,7 +1003,16 @@
       if (spotState.on) renderSpotlight()
     }
     if (tool.kind !== 'off') {
-      const labels = { laser: 'Laser + fading ink (l)', pen: 'Pen (d)', highlighter: 'Highlighter (h)', spotlight: 'Spotlight (i)' }
+      const labels = {
+        laser: 'Laser (l)',
+        pen: 'Pen (d)',
+        highlighter: 'Highlighter (h)',
+        arrow: 'Arrow (a)',
+        rect: 'Box (r)',
+        ellipse: 'Circle (c)',
+        eraser: 'Eraser (e)',
+        spotlight: 'Spotlight (i)',
+      }
       showSoloToast(labels[tool.kind] || tool.kind)
     } else if (prev !== 'off') {
       showSoloToast('Tools off')
@@ -929,6 +1043,7 @@
     if (prToolCurtain) prToolCurtain.setAttribute('aria-pressed', curtainOn ? 'true' : 'false')
     if (curtainOn) hideToast()
     renderSpotlight()
+    syncToolUI()
     if (broadcast) postSync({ type: 'curtain', on: curtainOn })
   }
 
@@ -1300,6 +1415,51 @@
     ctx.restore()
   }
 
+  function drawEllipseShape(ctx, p0, p1, width, color, alpha, glow, isHighlighter) {
+    const cx = (p0[0] + p1[0]) * 0.5
+    const cy = (p0[1] + p1[1]) * 0.5
+    const rx = Math.abs(p1[0] - p0[0]) * 0.5
+    const ry = Math.abs(p1[1] - p0[1]) * 0.5
+    if (rx < 1.5 && ry < 1.5) return
+
+    ctx.save()
+    ctx.globalAlpha = alpha
+    ctx.strokeStyle = color
+    ctx.fillStyle = color
+    ctx.lineWidth = width
+    if (glow > 0) {
+      ctx.shadowColor = color
+      ctx.shadowBlur = glow
+    }
+    ctx.beginPath()
+    ctx.ellipse(cx, cy, Math.max(1, rx), Math.max(1, ry), 0, 0, PF_PI * 2)
+    if (isHighlighter) ctx.fill()
+    else ctx.stroke()
+    ctx.restore()
+  }
+
+  function drawEraserCursor(ctx, W, H) {
+    if (tool.kind !== 'eraser' || !eraserPtr.on) return
+    const cx = eraserPtr.x * W
+    const cy = eraserPtr.y * H
+    const r = Math.max(9, H * 0.017)
+    const inkCol = resolveCssColor('--ink')
+    const paperCol = resolveCssColor('--paper')
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, 0, PF_PI * 2)
+    ctx.fillStyle = eraserPtr.erasing ? 'rgba(181, 36, 30, 0.09)' : 'rgba(128, 128, 128, 0.04)'
+    ctx.fill()
+    ctx.lineWidth = 2
+    ctx.strokeStyle = paperCol
+    ctx.stroke()
+    ctx.lineWidth = 1.4
+    ctx.strokeStyle = eraserPtr.erasing ? resolveCssColor('--alert') : inkCol
+    ctx.setLineDash([4, 3])
+    ctx.stroke()
+    ctx.restore()
+  }
+
   function drawStrokeOn(ctx, stroke, W, H, alphaOverride = 1) {
     const pts = stroke.pts
     if (!pts || !pts.length) return
@@ -1325,6 +1485,15 @@
       const width = isHi ? H * 0.016 : isLaser ? H * 0.0058 : H * 0.0048
       const alpha = (isHi ? (isDark ? 0.34 : 0.28) : 0.94) * alphaOverride
       drawRectShape(ctx, p0, p1, width, color, alpha, isLaser ? H * 0.012 : 0, isHi)
+      return
+    }
+
+    if (stroke.tool === 'ellipse') {
+      const p0 = pxPts[0]
+      const p1 = pxPts[pxPts.length - 1]
+      const width = isHi ? H * 0.016 : isLaser ? H * 0.0058 : H * 0.0048
+      const alpha = (isHi ? (isDark ? 0.34 : 0.28) : 0.94) * alphaOverride
+      drawEllipseShape(ctx, p0, p1, width, color, alpha, isLaser ? H * 0.012 : 0, isHi)
       return
     }
 
@@ -1488,6 +1657,7 @@
     fadingGroups = aliveGroups
 
     drawLaserCursor(inkCtx, now, W, H)
+    drawEraserCursor(inkCtx, W, H)
     if (laserPtr.tail.length > 0) needsMoreFrames = true
 
     if (needsMoreFrames) {
@@ -1551,7 +1721,7 @@
       const stroke = group ? group.strokes.get(msg.id) : persistentById.get(msg.id)
       if (!stroke) return
       if (Array.isArray(msg.pts) && msg.pts.length) {
-        if (stroke.tool === 'arrow' || stroke.tool === 'rect') {
+        if (stroke.tool === 'arrow' || stroke.tool === 'rect' || stroke.tool === 'ellipse') {
           const lastPt = msg.pts[msg.pts.length - 1]
           if (stroke.pts.length <= 1) stroke.pts.push([...lastPt])
           else stroke.pts[1] = [...lastPt]
@@ -1580,6 +1750,7 @@
     }
     if (clearFading) clearFadingGroups()
     requestInkDraw()
+    syncToolUI()
   }
 
   function applyInkSnapshot(strokes) {
@@ -1591,18 +1762,116 @@
       persistentById.set(copy.id, copy)
     }
     requestInkDraw()
+    syncToolUI()
+  }
+
+  function distToSegment(px, py, ax, ay, bx, by) {
+    const dx = bx - ax
+    const dy = by - ay
+    const len2 = dx * dx + dy * dy
+    if (len2 <= 1e-9) return Math.hypot(px - ax, py - ay)
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2))
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+  }
+
+  function hitTestStroke(stroke, nx, ny) {
+    const pts = stroke.pts
+    if (!pts || !pts.length) return false
+    const aspect = (stageW || 1280) / Math.max(1, stageH || 720)
+    const px = nx * aspect
+    const py = ny
+    const isHi = (stroke.baseTool || stroke.tool) === 'highlighter'
+    const tol = isHi ? 0.032 : 0.022
+
+    if (stroke.tool === 'rect') {
+      const p0 = pts[0]
+      const p1 = pts[pts.length - 1]
+      const x1 = Math.min(p0[0], p1[0]) * aspect
+      const x2 = Math.max(p0[0], p1[0]) * aspect
+      const y1 = Math.min(p0[1], p1[1])
+      const y2 = Math.max(p0[1], p1[1])
+      if (isHi && px >= x1 - tol && px <= x2 + tol && py >= y1 - tol && py <= y2 + tol) return true
+      return (
+        distToSegment(px, py, x1, y1, x2, y1) <= tol ||
+        distToSegment(px, py, x2, y1, x2, y2) <= tol ||
+        distToSegment(px, py, x2, y2, x1, y2) <= tol ||
+        distToSegment(px, py, x1, y2, x1, y1) <= tol
+      )
+    }
+
+    if (stroke.tool === 'ellipse') {
+      const p0 = pts[0]
+      const p1 = pts[pts.length - 1]
+      const cx = (p0[0] + p1[0]) * 0.5 * aspect
+      const cy = (p0[1] + p1[1]) * 0.5
+      const rx = Math.max(0.008, Math.abs(p1[0] - p0[0]) * 0.5 * aspect)
+      const ry = Math.max(0.008, Math.abs(p1[1] - p0[1]) * 0.5)
+      const dx = px - cx
+      const dy = py - cy
+      const norm = Math.hypot(dx / rx, dy / ry)
+      if (isHi && norm <= 1 + tol / Math.min(rx, ry)) return true
+      const avgR = (rx + ry) * 0.5
+      return Math.abs(norm - 1) * avgR <= tol
+    }
+
+    if (stroke.tool === 'arrow') {
+      const p0 = pts[0]
+      const p1 = pts[pts.length - 1]
+      return distToSegment(px, py, p0[0] * aspect, p0[1], p1[0] * aspect, p1[1]) <= tol
+    }
+
+    if (pts.length === 1) {
+      return Math.hypot(px - pts[0][0] * aspect, py - pts[0][1]) <= tol
+    }
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1]
+      const b = pts[i]
+      if (distToSegment(px, py, a[0] * aspect, a[1], b[0] * aspect, b[1]) <= tol) return true
+    }
+    return false
+  }
+
+  function eraseAtPoint(nx, ny) {
+    const sid = currentSlideId()
+    const hits = []
+    for (const s of persistentStrokes) {
+      if (s.slide !== sid || s.step > step) continue
+      if (hitTestStroke(s, nx, ny)) hits.push(s)
+    }
+    if (!hits.length) return
+    const ids = hits.map((s) => s.id)
+    for (const s of hits) {
+      activeEraseBatch.push({ ...s, pts: s.pts.map((p) => [...p]) })
+    }
+    removeStrokesByIds(ids, false)
+    postSync({ type: 'ink-remove', ids })
   }
 
   function undoStroke() {
     const sid = currentSlideId()
+    for (let i = undoStack.length - 1; i >= 0; i--) {
+      if (undoStack[i].slide !== sid) continue
+      const entry = undoStack.splice(i, 1)[0]
+      if (entry.op === 'add') {
+        if (!persistentById.has(entry.id)) continue
+        removeStrokesByIds([entry.id], false)
+        postSync({ type: 'ink-remove', ids: [entry.id] })
+        showSoloToast('Undo')
+        return
+      }
+      if (entry.op === 'remove' && Array.isArray(entry.strokes) && entry.strokes.length) {
+        applyInkSnapshot(entry.strokes)
+        postSync({ type: 'ink-snapshot', strokes: entry.strokes })
+        showSoloToast('Restored ink')
+        return
+      }
+    }
     for (let i = persistentStrokes.length - 1; i >= 0; i--) {
       const s = persistentStrokes[i]
       if (s.slide === sid && s.step <= step) {
-        persistentStrokes.splice(i, 1)
-        persistentById.delete(s.id)
-        requestInkDraw()
+        removeStrokesByIds([s.id], false)
         postSync({ type: 'ink-remove', ids: [s.id] })
-        showSoloToast('Undo stroke')
+        showSoloToast('Undo')
         return
       }
     }
@@ -1610,7 +1879,14 @@
 
   function clearCurrentSlideInk() {
     const sid = currentSlideId()
-    const ids = persistentStrokes.filter((s) => s.slide === sid).map((s) => s.id)
+    const removed = persistentStrokes
+      .filter((s) => s.slide === sid)
+      .map((s) => ({ ...s, pts: s.pts.map((p) => [...p]) }))
+    const ids = removed.map((s) => s.id)
+    if (removed.length) {
+      undoStack.push({ slide: sid, op: 'remove', strokes: removed })
+      if (undoStack.length > 60) undoStack.shift()
+    }
     removeStrokesByIds(ids, true)
     postSync({ type: 'ink-remove', ids, clearFading: true })
     showSoloToast('Cleared slide ink')
@@ -1702,20 +1978,39 @@
       return
     }
 
-    if (drawTool === 'laser' || drawTool === 'pen' || drawTool === 'highlighter') {
+    if (drawTool === 'eraser') {
       const pt = normEventPoint(e, false)
       if (!pt) return
       e.preventDefault()
-      const shapeTool = e.shiftKey ? 'arrow' : e.altKey ? 'rect' : drawTool
+      eraserPtr.on = true
+      eraserPtr.erasing = true
+      eraserPtr.x = pt[0]
+      eraserPtr.y = pt[1]
+      activeEraseBatch = []
+      try { captureEl.setPointerCapture(e.pointerId) } catch {}
+      eraseAtPoint(pt[0], pt[1])
+      syncToolUI()
+      requestInkDraw()
+      return
+    }
+
+    if (isInkTool(drawTool)) {
+      const pt = normEventPoint(e, false)
+      if (!pt) return
+      e.preventDefault()
+      const isDirectShape = drawTool === 'arrow' || drawTool === 'rect' || drawTool === 'ellipse'
+      const shapeTool = isDirectShape ? drawTool : e.shiftKey ? 'arrow' : e.altKey ? 'rect' : drawTool
+      const baseTool = isDirectShape ? 'pen' : drawTool
       const fading = drawTool === 'laser'
       const id = `${tabId}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
       activeStroke = {
         id,
         pointerId: e.pointerId,
         tool: shapeTool,
-        baseTool: drawTool,
+        baseTool,
         fading,
-        isShape: shapeTool === 'arrow' || shapeTool === 'rect',
+        isShape: shapeTool === 'arrow' || shapeTool === 'rect' || shapeTool === 'ellipse',
+        startPt: [...pt],
       }
       try { captureEl.setPointerCapture(e.pointerId) } catch {}
       const beginMsg = {
@@ -1725,7 +2020,7 @@
         slide: currentSlideId(),
         step,
         tool: shapeTool,
-        baseTool: drawTool,
+        baseTool,
         fading,
         color: colorSlot,
         realPressure: e.pointerType === 'pen',
@@ -1735,6 +2030,7 @@
       }
       applyInkOp(beginMsg)
       postSync(beginMsg)
+      syncToolUI()
     }
   })
 
@@ -1743,12 +2039,46 @@
     const rawEvents = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : []
     const events = rawEvents.length ? rawEvents : [e]
 
+    if (tool.kind === 'eraser') {
+      const pt = normEventPoint(e, eraserPtr.erasing)
+      if (pt) {
+        eraserPtr.on = true
+        eraserPtr.x = pt[0]
+        eraserPtr.y = pt[1]
+        if (eraserPtr.erasing) {
+          e.preventDefault()
+          for (const ev of events) {
+            const ep = normEventPoint(ev, true)
+            if (ep) eraseAtPoint(ep[0], ep[1])
+          }
+        }
+        requestInkDraw()
+      } else if (!eraserPtr.erasing && eraserPtr.on) {
+        eraserPtr.on = false
+        requestInkDraw()
+      }
+      return
+    }
+
     if (activeStroke && e.pointerId === activeStroke.pointerId) {
       e.preventDefault()
       const pts = []
       for (const ev of events) {
         const pt = normEventPoint(ev, true)
-        if (pt) pts.push(pt)
+        if (!pt) continue
+        if (
+          e.shiftKey &&
+          activeStroke.startPt &&
+          (activeStroke.tool === 'rect' || activeStroke.tool === 'ellipse')
+        ) {
+          const aspect = (stageW || 1280) / Math.max(1, stageH || 720)
+          const dx = (pt[0] - activeStroke.startPt[0]) * aspect
+          const dy = pt[1] - activeStroke.startPt[1]
+          const side = Math.max(Math.abs(dx), Math.abs(dy))
+          pt[0] = Math.max(0, Math.min(1, activeStroke.startPt[0] + (Math.sign(dx) || 1) * (side / aspect)))
+          pt[1] = Math.max(0, Math.min(1, activeStroke.startPt[1] + (Math.sign(dy) || 1) * side))
+        }
+        pts.push(pt)
       }
       if (pts.length) {
         queueStrokeExtend(activeStroke.id, pts, activeStroke.isShape)
@@ -1816,19 +2146,62 @@
   function finishActiveStroke(e) {
     if (!activeStroke || (e && e.pointerId !== activeStroke.pointerId)) return
     flushQueuedExtend()
-    const finalPt = e ? normEventPoint(e, true) : null
+    let finalPt = e ? normEventPoint(e, true) : null
+    if (
+      finalPt &&
+      e &&
+      e.shiftKey &&
+      activeStroke.startPt &&
+      (activeStroke.tool === 'rect' || activeStroke.tool === 'ellipse')
+    ) {
+      const aspect = (stageW || 1280) / Math.max(1, stageH || 720)
+      const dx = (finalPt[0] - activeStroke.startPt[0]) * aspect
+      const dy = finalPt[1] - activeStroke.startPt[1]
+      const side = Math.max(Math.abs(dx), Math.abs(dy))
+      finalPt = [
+        Math.max(0, Math.min(1, activeStroke.startPt[0] + (Math.sign(dx) || 1) * (side / aspect))),
+        Math.max(0, Math.min(1, activeStroke.startPt[1] + (Math.sign(dy) || 1) * side)),
+        finalPt[2],
+      ]
+    }
     const pts = finalPt ? [finalPt] : []
     const id = activeStroke.id
+    const wasPersistent = !activeStroke.fading
     activeStroke = null
     lastDrawAt = performance.now()
     applyInkOp({ op: 'end', id, pts })
     postSync({ type: 'ink', op: 'end', id, pts })
+    if (wasPersistent) {
+      undoStack.push({ slide: currentSlideId(), op: 'add', id })
+      if (undoStack.length > 60) undoStack.shift()
+    }
     if (e) {
       try { captureEl.releasePointerCapture(e.pointerId) } catch {}
     }
+    syncToolUI()
+  }
+
+  function finishErasing(e) {
+    if (!eraserPtr.erasing) return
+    eraserPtr.erasing = false
+    if (activeEraseBatch.length) {
+      undoStack.push({ slide: currentSlideId(), op: 'remove', strokes: activeEraseBatch })
+      if (undoStack.length > 60) undoStack.shift()
+      activeEraseBatch = []
+    }
+    lastDrawAt = performance.now()
+    if (e) {
+      try { captureEl.releasePointerCapture(e.pointerId) } catch {}
+    }
+    syncToolUI()
+    requestInkDraw()
   }
 
   captureEl.addEventListener('pointerup', (e) => {
+    if (eraserPtr.erasing) {
+      finishErasing(e)
+      return
+    }
     if (activeStroke && e.pointerId === activeStroke.pointerId) {
       finishActiveStroke(e)
       return
@@ -1887,12 +2260,17 @@
 
   captureEl.addEventListener('pointercancel', (e) => {
     finishActiveStroke(e)
+    finishErasing(e)
     spotDownPt = null
     prClickDown = null
   })
 
   captureEl.addEventListener('pointerleave', () => {
     if (tool.kind === 'laser' && !activeStroke) clearLaserLocal(true)
+    if (tool.kind === 'eraser' && !eraserPtr.erasing && eraserPtr.on) {
+      eraserPtr.on = false
+      requestInkDraw()
+    }
     if (prCapture) prCapture.classList.remove('is-zoom-hover')
   })
 
@@ -1908,6 +2286,7 @@
 
   window.addEventListener('blur', () => {
     if (activeStroke) finishActiveStroke(null)
+    if (eraserPtr.erasing) finishErasing(null)
     clearLaserLocal(true)
     if (!isPresenter && !overview.open) {
       const ae = document.activeElement
@@ -1919,6 +2298,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       if (activeStroke) finishActiveStroke(null)
+      if (eraserPtr.erasing) finishErasing(null)
       clearLaserLocal(true)
     }
   })
@@ -2467,6 +2847,7 @@
       overview.close()
     }
     syncVideos()
+    syncToolUI()
   }
 
   function moveOverviewFocus(e) {
@@ -2705,12 +3086,19 @@
     prToolLaser.addEventListener('click', () => toggleTool('laser'))
     prToolPen.addEventListener('click', () => toggleTool('pen'))
     prToolHighlighter.addEventListener('click', () => toggleTool('highlighter'))
+    if (prToolArrow) prToolArrow.addEventListener('click', () => toggleTool('arrow'))
+    if (prToolRect) prToolRect.addEventListener('click', () => toggleTool('rect'))
+    if (prToolEllipse) prToolEllipse.addEventListener('click', () => toggleTool('ellipse'))
+    if (prToolEraser) prToolEraser.addEventListener('click', () => toggleTool('eraser'))
     prToolSpotlight.addEventListener('click', () => toggleTool('spotlight'))
     prToolUndo.addEventListener('click', undoStroke)
     prToolClear.addEventListener('click', clearCurrentSlideInk)
     prToolCurtain.addEventListener('click', () => setCurtain(!curtainOn))
     prSwatches.forEach((btn) => {
-      btn.addEventListener('click', () => setColorSlot(Number(btn.dataset.color)))
+      btn.addEventListener('click', () => {
+        setColorSlot(Number(btn.dataset.color))
+        if (!isInkTool()) setTool({ kind: 'pen' })
+      })
     })
     new ResizeObserver(layoutPresenter).observe(presenterShell)
   } else {
@@ -3337,6 +3725,7 @@ html, body {
     syncEmbeds()
     syncChaptersUI()
     updatePresenter()
+    syncToolUI()
     requestInkDraw()
     requestAnimationFrame(() => fitDisplayMath(cur))
 
@@ -3444,6 +3833,31 @@ html, body {
   ovClose.addEventListener('click', () => setOverview(false))
   if (ovCopyPng) ovCopyPng.addEventListener('click', () => copyCurrentSlidePng())
   fsTrigger.addEventListener('click', toggleFullscreen)
+
+  if (drawDock) {
+    drawDock.addEventListener('pointerdown', (e) => e.stopPropagation())
+    drawDock.addEventListener('click', (e) => e.stopPropagation())
+    ddToolBtns.forEach((btn) => {
+      btn.addEventListener('click', () => toggleTool(btn.dataset.ddTool))
+    })
+    ddSwatches.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        setColorSlot(Number(btn.dataset.ddColor))
+        if (!isInkTool()) setTool({ kind: 'pen' })
+      })
+    })
+    if (ddUndo) ddUndo.addEventListener('click', undoStroke)
+    if (ddClear) ddClear.addEventListener('click', clearCurrentSlideInk)
+    if (ddClose) ddClose.addEventListener('click', () => setTool({ kind: 'off' }))
+  }
+
+  if (smDraw) {
+    smDraw.addEventListener('click', (e) => {
+      e.stopPropagation()
+      setStageMenu(false)
+      toggleTool('pen')
+    })
+  }
 
   if (smToggle) {
     smToggle.addEventListener('click', (e) => {
@@ -3559,6 +3973,10 @@ html, body {
       case 'laser': toggleTool('laser'); break
       case 'pen': toggleTool('pen'); break
       case 'highlighter': toggleTool('highlighter'); break
+      case 'arrow': toggleTool('arrow'); break
+      case 'rect': toggleTool('rect'); break
+      case 'ellipse': toggleTool('ellipse'); break
+      case 'eraser': toggleTool('eraser'); break
       case 'spotlight': toggleTool('spotlight'); break
       case 'curtain': setCurtain(!curtainOn); break
       case 'clearInk': clearCurrentSlideInk(); break
@@ -3684,7 +4102,7 @@ html, body {
       }
     }
 
-    if (k === 'o' || k === 'O' || (!e.shiftKey && k === 'c')) {
+    if (k === 'o' || k === 'O' || (!e.shiftKey && tool.kind === 'off' && k === 'c')) {
       e.preventDefault()
       setOverview(!overview.open)
       return
@@ -3774,6 +4192,26 @@ html, body {
     if (k === 'h' || k === 'H') {
       e.preventDefault()
       toggleTool('highlighter')
+      return
+    }
+    if (k === 'e' || k === 'E') {
+      e.preventDefault()
+      toggleTool('eraser')
+      return
+    }
+    if (k === 'a' || k === 'A') {
+      e.preventDefault()
+      toggleTool('arrow')
+      return
+    }
+    if (tool.kind !== 'off' && (k === 'r' || k === 'R')) {
+      e.preventDefault()
+      toggleTool('rect')
+      return
+    }
+    if (tool.kind !== 'off' && !e.shiftKey && (k === 'c' || k === 'C')) {
+      e.preventDefault()
+      toggleTool('ellipse')
       return
     }
     if (k === 'i' || k === 'I') {
