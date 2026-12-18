@@ -1392,6 +1392,11 @@ final class OverlayController: NSObject {
 final class StageWindow: NSWindow {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
+
+    // Prevent AppKit from clamping borderless full-screen windows beneath the macOS menu bar / notch.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        styleMask.contains(.borderless) ? frameRect : super.constrainFrameRect(frameRect, to: screen)
+    }
 }
 
 final class StageHudPanel: NSPanel {
@@ -1629,6 +1634,9 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
     private var hudMoreButton: NSButton?
     private var hudLaserButton: NSButton?
     private var hudDrawButton: NSButton?
+    private var hudFullScreenButton: NSButton?
+    private var fullScreenMenuItem: NSMenuItem?
+    private var toolbarMenuItem: NSMenuItem?
     private var hudVisible = false
     private var hudPinned = false
     private var hudHideTimer: Timer?
@@ -1921,14 +1929,14 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
 
         let titleLabel = NSTextField(labelWithString: "Cue")
         titleLabel.font = NSFont.systemFont(ofSize: 22, weight: .semibold)
-        let subLabel = NSTextField(labelWithString: "Open any HTML slide deck in Keynote-grade fullscreen with zero OS chrome.")
+        let subLabel = NSTextField(labelWithString: "Present any HTML slide deck in clean, distraction-free full screen.")
         subLabel.font = NSFont.systemFont(ofSize: 12.5)
         subLabel.textColor = .secondaryLabelColor
         root.addArrangedSubview(titleLabel)
         root.addArrangedSubview(subLabel)
         root.setCustomSpacing(4, after: titleLabel)
 
-        let urlLabel = NSTextField(labelWithString: "Deck URL or local HTML file")
+        let urlLabel = NSTextField(labelWithString: "Presentation URL or local HTML file")
         urlLabel.font = NSFont.systemFont(ofSize: 12, weight: .medium)
         root.addArrangedSubview(urlLabel)
         root.setCustomSpacing(6, after: urlLabel)
@@ -1975,15 +1983,15 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
         let checksRow = NSStackView()
         checksRow.orientation = .horizontal
         checksRow.spacing = 18
-        let presenterCheck = NSButton(checkboxWithTitle: "Open Presenter Console", target: nil, action: nil)
-        let windowedCheck = NSButton(checkboxWithTitle: "Start windowed", target: nil, action: nil)
+        let presenterCheck = NSButton(checkboxWithTitle: "Open Presenter View", target: nil, action: nil)
+        let windowedCheck = NSButton(checkboxWithTitle: "Open in a window", target: nil, action: nil)
         checksRow.addArrangedSubview(presenterCheck)
         checksRow.addArrangedSubview(windowedCheck)
         root.addArrangedSubview(checksRow)
         launcherPresenterCheck = presenterCheck
         launcherWindowedCheck = windowedCheck
 
-        let recentLbl = NSTextField(labelWithString: "Quick open & recent decks")
+        let recentLbl = NSTextField(labelWithString: "Recent presentations")
         recentLbl.font = NSFont.systemFont(ofSize: 12, weight: .medium)
         recentLbl.textColor = .secondaryLabelColor
         root.addArrangedSubview(recentLbl)
@@ -2009,7 +2017,7 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
         footer.alignment = .centerY
         footer.distribution = .fill
         footer.translatesAutoresizingMaskIntoConstraints = false
-        let hint = NSTextField(labelWithString: "Hover top-right (Cmd+K) for Stage Bar, Ctrl+Opt+L/D/I/B for live-demo overlay")
+        let hint = NSTextField(labelWithString: "Hover top-right (⌘K) for controls · F or ⌘⇧F for Full Screen · ⌃⌥L/D over any app")
         hint.font = NSFont.systemFont(ofSize: 11)
         hint.textColor = .secondaryLabelColor
         let spacer = NSView()
@@ -2273,6 +2281,7 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
         if audienceWaitingForDisplay || !stageModeActive || launcherOpen {
             NSApp.presentationOptions = []
             audienceWindow.level = .normal
+            syncFullScreenControls()
             return
         }
 
@@ -2286,8 +2295,8 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
             if scene.baseScene == .external {
                 audienceWindow.level = .normal
             } else {
-                audienceWindow.setFrame(targetScreen.frame, display: true)
                 audienceWindow.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 1)
+                audienceWindow.setFrame(targetScreen.frame, display: true)
             }
         } else {
             // 1-screen stage: drop cleanly on Cmd+Tab or external demo; lock above menu bar & Dock while active.
@@ -2295,13 +2304,16 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
                 NSApp.presentationOptions = []
                 audienceWindow.level = .normal
             } else {
-                audienceWindow.setFrame(targetScreen.frame, display: true)
+                // Set presentationOptions and window level BEFORE setFrame so macOS never clamps beneath the menu bar.
                 NSApp.presentationOptions = config.allowMenuHover
                     ? [.autoHideMenuBar, .autoHideDock]
                     : [.hideMenuBar, .hideDock]
                 audienceWindow.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 1)
+                audienceWindow.setFrame(targetScreen.frame, display: true)
+                audienceWindow.orderFrontRegardless()
             }
         }
+        syncFullScreenControls()
         repositionHudPanel()
     }
 
@@ -2375,30 +2387,50 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
             return v
         }
 
-        stack.addArrangedSubview(hudButton("←", tip: "Previous slide (Cmd+[)", action: #selector(navPrevSlide)))
-        stack.addArrangedSubview(hudButton("→", tip: "Next slide (Cmd+])", action: #selector(navNextSlide)))
+        stack.addArrangedSubview(hudButton("←", tip: "Previous Slide (⌘[)", action: #selector(navPrevSlide)))
+        stack.addArrangedSubview(hudButton("→", tip: "Next Slide (⌘])", action: #selector(navNextSlide)))
         stack.addArrangedSubview(hudSep())
-        let laserBtn = hudButton("Laser", tip: "Toggle Laser pointer (l / Ctrl+Opt+L)", action: #selector(toggleStageLaser))
-        let drawBtn = hudButton("Draw", tip: "Toggle Draw pen (d / Ctrl+Opt+D)", action: #selector(toggleStageDraw))
+        let laserBtn = hudButton("Laser", tip: "Laser Pointer (l · ⌃⌥L)", action: #selector(toggleStageLaser))
+        let drawBtn = hudButton("Draw", tip: "Draw & Shapes (d · ⌃⌥D)", action: #selector(toggleStageDraw))
         hudLaserButton = laserBtn
         hudDrawButton = drawBtn
         stack.addArrangedSubview(laserBtn)
         stack.addArrangedSubview(drawBtn)
         stack.addArrangedSubview(hudSep())
-        stack.addArrangedSubview(hudButton("Overview", tip: "Slide overview (o)", action: #selector(navOverview)))
-        stack.addArrangedSubview(hudButton("Presenter", tip: "Open Presenter Console (Cmd+P)", action: #selector(openOrFocusPresenterWindow)))
-        stack.addArrangedSubview(hudButton("Notes", tip: "Toggle speaker notes (s)", action: #selector(navNotes)))
-        stack.addArrangedSubview(hudButton("Theme", tip: "Toggle dark / light theme (t)", action: #selector(navTheme)))
+        stack.addArrangedSubview(hudButton("Overview", tip: "Slide Overview (o)", action: #selector(navOverview)))
+        stack.addArrangedSubview(hudButton("Presenter", tip: "Presenter View (⌘P)", action: #selector(openOrFocusPresenterWindow)))
+        stack.addArrangedSubview(hudButton("Notes", tip: "Speaker Notes (s)", action: #selector(navNotes)))
+        stack.addArrangedSubview(hudButton("Theme", tip: "Switch Dark / Light Theme (t)", action: #selector(navTheme)))
         stack.addArrangedSubview(hudSep())
 
-        let moreBtn = hudButton("Menu ▾", tip: "All stage options (Cmd+K)", action: #selector(showHudMenu(_:)))
+        let fsBtn = hudButton(stageModeActive ? "Window" : "Full Screen", tip: "Enter / Exit Full Screen (f or ⌘⇧F)", action: #selector(toggleStageMode))
+        hudFullScreenButton = fsBtn
+        stack.addArrangedSubview(fsBtn)
+
+        let moreBtn = hudButton("More ▾", tip: "All options (⌘K)", action: #selector(showHudMenu(_:)))
         stack.addArrangedSubview(moreBtn)
         hudMoreButton = moreBtn
 
         panel.setContentSize(stack.fittingSize)
         hudPanel = panel
         syncHudAnnotationButtons()
+        syncFullScreenControls()
         repositionHudPanel()
+    }
+
+    private func syncFullScreenControls() {
+        fullScreenMenuItem?.title = stageModeActive ? "Exit Full Screen" : "Enter Full Screen"
+        toolbarMenuItem?.title = hudVisible ? "Hide Toolbar" : "Show Toolbar"
+        if let fsBtn = hudFullScreenButton {
+            let nextTitle = stageModeActive ? "Window" : "Full Screen"
+            if fsBtn.title != nextTitle {
+                fsBtn.title = nextTitle
+                if let stack = fsBtn.superview as? NSStackView, let panel = hudPanel {
+                    panel.setContentSize(stack.fittingSize)
+                    repositionHudPanel()
+                }
+            }
+        }
     }
 
     private func syncHudAnnotationButtons() {
@@ -2444,6 +2476,7 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
                 }
             }
         }
+        syncFullScreenControls()
     }
 
     private func scheduleHudAutoHide() {
@@ -2537,6 +2570,12 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
             return true
         }
 
+        // Plain 'f' toggles Full Screen (matching the browser shortcut), unless typing in an embedded page.
+        if !audienceOnEmbedSlide && mods.isEmpty && ch == "f" {
+            toggleStageMode()
+            return true
+        }
+
         // For decks without built-in Cue annotation runtime (e.g. older decks, diagrams, external URLs),
         // route l / d / i / b / . / x directly to Cue's native OverlayPanel so tools work on EVERY deck.
         if !audienceSupportsAnnotations && mods.isEmpty {
@@ -2602,26 +2641,28 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
             menu.addItem(item)
         }
 
-        add("Open Deck Launcher…", key: "l", action: #selector(showLauncher))
-        add("Reload Deck", key: "r", action: #selector(reloadDeck))
-        add("Replay Current Slide", action: #selector(navReplay))
-        add("Copy Slide as 2x PNG", action: #selector(navCopyPng))
+        add("Open Presentation…", key: "l", action: #selector(showLauncher))
+        add("Reload Presentation", key: "r", action: #selector(reloadDeck))
+        add("Restart Current Slide", action: #selector(navReplay))
+        add("Copy Slide as PNG", action: #selector(navCopyPng))
         menu.addItem(NSMenuItem.separator())
-        add("Laser", action: #selector(toggleStageLaser))
-        add("Draw", action: #selector(toggleStageDraw))
+        add("Laser Pointer", action: #selector(toggleStageLaser))
+        add("Draw & Shapes", action: #selector(toggleStageDraw))
         add("Spotlight", action: #selector(toggleStageSpotlight))
-        add("Black Curtain", action: #selector(toggleStageCurtain))
-        add("Clear Ink", action: #selector(clearStageInk))
+        add("Black Screen", action: #selector(toggleStageCurtain))
+        add("Clear Drawings", action: #selector(clearStageInk))
+        if audienceOnEmbedSlide {
+            menu.addItem(NSMenuItem.separator())
+            add("Reset Embedded Page", action: #selector(navReloadEmbed))
+            add("Open Embedded Page in Browser", action: #selector(navOpenEmbed))
+        }
         menu.addItem(NSMenuItem.separator())
-        add("Reload Embedded Page", action: #selector(navReloadEmbed))
-        add("Open Embedded Page in Browser", action: #selector(navOpenEmbed))
-        menu.addItem(NSMenuItem.separator())
-        add("Yield Stage to External Demo", action: #selector(enterExternalScene))
+        add("Switch to Another App", action: #selector(enterExternalScene))
         add("Return to Slides", action: #selector(returnToSlides))
         menu.addItem(NSMenuItem.separator())
-        add(stageModeActive ? "Switch to Windowed Mode" : "Lock Zero-Chrome Stage", key: "f", mods: [.command, .shift], action: #selector(toggleStageMode))
-        add("Move Stage to Next Display", key: "d", action: #selector(moveToNextDisplay), enabled: NSScreen.screens.count > 1)
-        add("Open Deck in Default Browser", key: "o", action: #selector(openInBrowser), enabled: config.targetURL != nil)
+        add(stageModeActive ? "Exit Full Screen" : "Enter Full Screen", key: "f", mods: [.command, .shift], action: #selector(toggleStageMode))
+        add("Move to Next Display", key: "d", action: #selector(moveToNextDisplay), enabled: NSScreen.screens.count > 1)
+        add("Open in Browser", key: "o", action: #selector(openInBrowser), enabled: config.targetURL != nil)
         menu.addItem(NSMenuItem.separator())
         let quit = NSMenuItem(title: "Quit Cue", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
@@ -2789,7 +2830,7 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
 
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Open Deck Launcher…", action: #selector(showLauncher), keyEquivalent: "l")
+        appMenu.addItem(withTitle: "Open Presentation…", action: #selector(showLauncher), keyEquivalent: "l")
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Quit Cue", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
@@ -2804,31 +2845,50 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
         editItem.submenu = editMenu
         mainMenu.addItem(editItem)
 
+        let slideItem = NSMenuItem()
+        let slideMenu = NSMenu(title: "Slide")
+        slideMenu.addItem(withTitle: "Next Slide", action: #selector(navNextSlide), keyEquivalent: "]")
+        slideMenu.addItem(withTitle: "Previous Slide", action: #selector(navPrevSlide), keyEquivalent: "[")
+        slideMenu.addItem(withTitle: "Slide Overview", action: #selector(navOverview), keyEquivalent: "")
+        slideMenu.addItem(withTitle: "Restart Current Slide", action: #selector(navReplay), keyEquivalent: "")
+        slideMenu.addItem(withTitle: "Speaker Notes", action: #selector(navNotes), keyEquivalent: "")
+        slideMenu.addItem(NSMenuItem.separator())
+        slideMenu.addItem(withTitle: "Copy Slide as PNG", action: #selector(navCopyPng), keyEquivalent: "")
+        slideMenu.addItem(withTitle: "Reload Presentation", action: #selector(reloadDeck), keyEquivalent: "r")
+        slideMenu.addItem(withTitle: "Open in Browser", action: #selector(openInBrowser), keyEquivalent: "o")
+        slideItem.submenu = slideMenu
+        mainMenu.addItem(slideItem)
+
+        let annotateItem = NSMenuItem()
+        let annotateMenu = NSMenu(title: "Annotate")
+        annotateMenu.addItem(withTitle: "Laser Pointer", action: #selector(toggleStageLaser), keyEquivalent: "")
+        annotateMenu.addItem(withTitle: "Draw & Shapes", action: #selector(toggleStageDraw), keyEquivalent: "")
+        annotateMenu.addItem(withTitle: "Spotlight", action: #selector(toggleStageSpotlight), keyEquivalent: "")
+        annotateMenu.addItem(withTitle: "Black Screen", action: #selector(toggleStageCurtain), keyEquivalent: "")
+        annotateMenu.addItem(NSMenuItem.separator())
+        annotateMenu.addItem(withTitle: "Clear Drawings", action: #selector(clearStageInk), keyEquivalent: "")
+        annotateItem.submenu = annotateMenu
+        mainMenu.addItem(annotateItem)
+
         let viewItem = NSMenuItem()
-        let viewMenu = NSMenu(title: "Stage")
-        viewMenu.addItem(withTitle: "Toggle Stage Bar", action: #selector(toggleHudPinned), keyEquivalent: "k")
+        let viewMenu = NSMenu(title: "View")
+        let fsItem = NSMenuItem(
+            title: stageModeActive ? "Exit Full Screen" : "Enter Full Screen",
+            action: #selector(toggleStageMode),
+            keyEquivalent: "f"
+        )
+        fsItem.keyEquivalentModifierMask = [.command, .shift]
+        viewMenu.addItem(fsItem)
+        fullScreenMenuItem = fsItem
+        let tbItem = NSMenuItem(title: "Show Toolbar", action: #selector(toggleHudPinned), keyEquivalent: "k")
+        viewMenu.addItem(tbItem)
+        toolbarMenuItem = tbItem
+        viewMenu.addItem(withTitle: "Presenter View", action: #selector(openOrFocusPresenterWindow), keyEquivalent: "p")
+        viewMenu.addItem(withTitle: "Switch Dark / Light Theme", action: #selector(navTheme), keyEquivalent: "")
+        viewMenu.addItem(withTitle: "Move to Next Display", action: #selector(moveToNextDisplay), keyEquivalent: "d")
         viewMenu.addItem(NSMenuItem.separator())
-        viewMenu.addItem(withTitle: "Previous Slide", action: #selector(navPrevSlide), keyEquivalent: "[")
-        viewMenu.addItem(withTitle: "Next Slide", action: #selector(navNextSlide), keyEquivalent: "]")
-        viewMenu.addItem(withTitle: "Copy Slide as 2x PNG", action: #selector(navCopyPng), keyEquivalent: "")
-        viewMenu.addItem(NSMenuItem.separator())
-        viewMenu.addItem(withTitle: "Laser", action: #selector(toggleStageLaser), keyEquivalent: "")
-        viewMenu.addItem(withTitle: "Draw", action: #selector(toggleStageDraw), keyEquivalent: "")
-        viewMenu.addItem(withTitle: "Spotlight", action: #selector(toggleStageSpotlight), keyEquivalent: "")
-        viewMenu.addItem(withTitle: "Black Curtain", action: #selector(toggleStageCurtain), keyEquivalent: "")
-        viewMenu.addItem(withTitle: "Clear Ink", action: #selector(clearStageInk), keyEquivalent: "")
-        viewMenu.addItem(NSMenuItem.separator())
-        let toggleItem = NSMenuItem(title: "Toggle Zero-Chrome Stage", action: #selector(toggleStageMode), keyEquivalent: "f")
-        toggleItem.keyEquivalentModifierMask = [.command, .shift]
-        viewMenu.addItem(toggleItem)
-        viewMenu.addItem(withTitle: "Open Presenter Console", action: #selector(openOrFocusPresenterWindow), keyEquivalent: "p")
-        viewMenu.addItem(withTitle: "Move Stage to Next Display", action: #selector(moveToNextDisplay), keyEquivalent: "d")
-        viewMenu.addItem(NSMenuItem.separator())
-        viewMenu.addItem(withTitle: "Yield Stage to External Demo", action: #selector(enterExternalScene), keyEquivalent: "")
+        viewMenu.addItem(withTitle: "Switch to Another App", action: #selector(enterExternalScene), keyEquivalent: "")
         viewMenu.addItem(withTitle: "Return to Slides", action: #selector(returnToSlides), keyEquivalent: "")
-        viewMenu.addItem(NSMenuItem.separator())
-        viewMenu.addItem(withTitle: "Reload Deck", action: #selector(reloadDeck), keyEquivalent: "r")
-        viewMenu.addItem(withTitle: "Open in Default Browser", action: #selector(openInBrowser), keyEquivalent: "o")
         viewItem.submenu = viewMenu
         mainMenu.addItem(viewItem)
 
@@ -2924,9 +2984,23 @@ final class CueApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUID
     @objc private func toggleStageMode() {
         guard let win = audienceWindow else { return }
         stageModeActive.toggle()
-        applyWindowChromeForStageMode()
-        win.makeKeyAndOrderFront(nil)
-        applyPresentationState(appIsActive: NSApp.isActive)
+        if stageModeActive {
+            // Hide menu bar & Dock BEFORE switching to borderless full-screen frame so macOS never clamps beneath the menu bar.
+            NSApp.activate(ignoringOtherApps: true)
+            applyPresentationState(appIsActive: true)
+            applyWindowChromeForStageMode()
+            applyPresentationState(appIsActive: true)
+            win.makeKeyAndOrderFront(nil)
+            win.orderFrontRegardless()
+        } else {
+            applyPresentationState(appIsActive: NSApp.isActive)
+            applyWindowChromeForStageMode()
+            win.makeKeyAndOrderFront(nil)
+        }
+        if let wv = audienceWebView {
+            win.makeFirstResponder(wv)
+        }
+        syncFullScreenControls()
     }
 
     @objc private func moveToNextDisplay() {

@@ -136,10 +136,10 @@ See [`mcp/README.md`](mcp/README.md) for all tools and client snippets.
 
 | Shortcut | Action |
 |---|---|
-| `⌘K` / Hover top-right | Show floating Stage Bar |
-| `⌘L` | Open Deck Launcher |
-| `⌘[` / `⌘]` | Previous / Next slide *(escapes focused iframes)* |
-| `⌘⇧F` · `⌘P` · `⌘D` | Toggle zero-chrome stage · Open Presenter Console · Move to next display |
+| `⌘K` / Hover top-right | Show floating toolbar |
+| `⌘L` | Open Presentation launcher |
+| `⌘[` / `⌘]` | Previous / Next slide *(escapes focused embeds)* |
+| `f` or `⌘⇧F` · `⌘P` · `⌘D` | Enter / Exit Full Screen · Presenter View · Move to Next Display |
 | `⌃⌥L` · `⌃⌥D` · `⌃⌥I` | Native laser, draw sidebar, or spotlight over **any** Mac app *(zero OS permissions)* |
 | `⌃⌥X` · `⌃⌥B` · `⌃⌥↩` | Clear native ink · Black curtain · Return to slides |
 
